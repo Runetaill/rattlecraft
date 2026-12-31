@@ -56,15 +56,18 @@ begins p r =
         (looser zero64 (let h : N.◌≤◌ 0 15100 = omega in h) (known zero64 0 tt)) in
     let top_is : val p.box.Y.lo ≡ 𝟙 = ap val r.on_top ∙ Signs.one_is in
     let lo_finite : IsFinite p.box.Y.lo = subst IsFinite (sym r.on_top) tt in
-    inr (inl (false, (r.stands, r.on_top, r.still_y,
-      (r.pushing, (still p.vx r.still_x, still p.vz r.still_z),
-        (r.west, r.east, r.ordered, lin r.narrow (reify atom) unfold follows in tt,
-          lin r.close (reify atom) unfold follows in tt, lin r.near (reify atom) unfold follows in tt),
-        (lo_finite, r.head, r.upright.0, r.upright.1, lin top_is (reify atom) unfold follows in tt)))))
+    inr (
+      inl (false, (r.stands, r.on_top, r.still_y, (r.pushing,
+        (still p.vx r.still_x, still p.vz r.still_z), (r.west, r.east, r.ordered,
+          lin r.narrow (reify atom) unfold follows in tt,
+          lin r.close (reify atom) unfold follows in tt,
+          lin r.near (reify atom) unfold follows in tt),
+        (lo_finite, r.head, r.upright.0, r.upright.1,
+        lin top_is (reify atom) unfold follows in tt)))))
 
-plays : (world : World) → Gap 5 world
-    → (inputs : List Input) (n : ℕ) (p : Player)
-    → N.◌≤◌ (N.◌+◌ n (count inputs)) ticks
+plays : (world : World)
+    → Gap 5 world
+    → (inputs : List Input) (n : ℕ) (p : Player) → N.◌≤◌ (N.◌+◌ n (count inputs)) ticks
     → Phase n p
     → (k : ℕ) × N.◌≤◌ k ticks × Phase k (play sines world p inputs)
 plays world gapped [] n p few phase = (n, omega only few, phase)
@@ -88,10 +91,8 @@ stays k p few (inr (inl (landed, standing))) (stood, far) =
 
 pub five_blocks : (world : World)
     → Gap 5 world
-    → (p : Player)
-    → Rested p
-    → (inputs : List Input)
-    → N.◌≤◌ (count inputs) (2 ^ 22)
+    → (p : Player) → Rested p
+    → (inputs : List Input) → N.◌≤◌ (count inputs) (2 ^ 22)
     → ¬ Crossed 5 (play sines world p inputs)
 five_blocks world gapped p rested inputs few =
     let (k, low, phase) = plays world gapped inputs 0 p (omega only few) (begins p rested) in

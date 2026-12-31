@@ -7,17 +7,18 @@ from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
 from RattleFloats.Support.Numbers use T, leb
 from RattleFloats.Value use IsFinite, underflow_error, unit_error, val
 from RattleSep.Proofs.Ieee.Numbers use leb→le
-from Rattlecraft.Game.Java use index_of, ◌+ᶠ◌, ◌-ᶠ◌, ◌×ᶠ◌
 use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use index_of, ◌+ᶠ◌, ◌-ᶠ◌, ◌×ᶠ◌
 from Rattlecraft.Game.SineTable use sines
 from Rattlecraft.Game.Tick use boost_x, boost_z, part, pressed, radians, steer_x, steer_z
 from Rattlecraft.Proofs.Sizes use Cap, Within, add_within, in_range, mul_within, sub_within
 from Rattlecraft.Proofs.Table use
     both_left, both_right, entry, entry_most, entry_within, size_up, widest
 from Rattlecraft.Proofs.Turn use index_low, quarter_turn
-from Rattlecraft.Proofs.Units use at_low, itself, nat_of_at, at, at_one, at_cap, at_mono, at_nonneg, at-add, fits_in, known
+from Rattlecraft.Proofs.Units use
+    at, at-add, at_cap, at_low, at_mono, at_nonneg, at_one, fits_in, itself, known, nat_of_at
 from reals.Rational.Rat use abs, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use //_nonneg, nat-add, nat-mul, nat_mono, ≤_trans, ℚ_algebra
+from reals.Rational.RatLaws use //_nonneg, nat-add, nat-mul, nat_mono, ℚ_algebra, ≤_trans
 from reals.Solver.Order use abs-mul, abs-≤, abs_nonneg, mul_mono₂, neg-≤-abs, ≤-abs
 from std.Bool use Bool, false, true, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
@@ -38,38 +39,33 @@ product x y {a} {b} X Y a_low b_low =
       mul_mono₂ ℚ_algebra _ _ _ _ (abs_nonneg ℚ_algebra _) (abs_nonneg ℚ_algebra _) X.1 Y.1 in
     let size : abs q ≤ a * b =
       lin (abs-mul ℚ_algebra (val x) (val y) & sizes) (reify atom) unfold follows in tt in
-    let a_nonneg : 𝟘 ≤ a = lin (abs_nonneg ℚ_algebra (val x) & X.1) (reify atom) unfold follows in tt in
-    let below_one : a * b ≤ 𝟙 =
-      lin (a_low & a_nonneg ✕ b_low) (reify atom) unfold follows in tt in
+    let a_nonneg : 𝟘 ≤ a =
+      lin (abs_nonneg ℚ_algebra (val x) & X.1) (reify atom) unfold follows in tt in
+    let below_one : a * b ≤ 𝟙 = lin (a_low & a_nonneg ✕ b_low) (reify atom) unfold follows in tt in
     let whole : Cap binary32 𝟙 = subst (Cap binary32) at_one (at_cap binary32 65536 omega) in
-    let (finite, value) = mul_val binary32 x y X.0 Y.0
-      (in_range binary32 q 𝟙 whole (lin (size & below_one) (reify atom) unfold follows in tt)) in
+    let (finite, value) =
+      mul_val binary32 x y X.0 Y.0
+        (in_range binary32 q 𝟙 whole (lin (size & below_one) (reify atom) unfold follows in tt)) in
     let off = fl_error binary32 q in
     let tiny : unit_error binary32 + underflow_error binary32 ≤ slip =
       lin (//_nonneg 1 1) (reify atom) unfold follows in tt in
     let scaled : unit_error binary32 * abs q ≤ unit_error binary32 =
       lin ((//_nonneg 1 (2 ^ 24)) ✕ below_one & (//_nonneg 1 (2 ^ 24)) ✕ size) (reify atom)
         unfold follows in tt in
-    (finite, abs-≤ ℚ_algebra _ _
-      (lin (value & off.0 & scaled & tiny & size & ≤-abs ℚ_algebra q) (reify atom) unfold follows in tt)
-      (lin (value & off.1 & scaled & tiny & size & neg-≤-abs ℚ_algebra q) (reify atom)
-        unfold follows in tt))
+    (finite,
+      abs-≤ ℚ_algebra _ _
+        (lin (value & off.0 & scaled & tiny & size & ≤-abs ℚ_algebra q) (reify atom)
+          unfold follows in tt)
+        (lin (value & off.1 & scaled & tiny & size & neg-≤-abs ℚ_algebra q) (reify atom)
+          unfold follows in tt))
 
 abbrev pub Room : (x y t : ℕ) → Type 0
-Room x y t =
-    N.◌≤◌ (N.◌+◌ (N.◌+◌ (N.◌*◌ x 65536) (N.◌*◌ y 27570)) 1024) (N.◌*◌ t 65536)
+Room x y t = N.◌≤◌ (N.◌+◌ (N.◌+◌ (N.◌*◌ x 65536) (N.◌*◌ y 27570)) 1024) (N.◌*◌ t 65536)
 
-mod _ (S A c s : Float) (x y t C D : ℕ)
-    (keys_S : Within (at x) S)
-    (keys_A : Within (at y) A)
-    (first : Within (at C) c)
-    (second : Within (at D) s)
-    (C_low : N.◌≤◌ C 65536)
-    (D_low : N.◌≤◌ D 65536)
-    (pair : N.◌≤◌ (N.◌+◌ C D) widest)
-    (room : Room x y t)
-    (other_room : Room y x t)
-    (small : N.◌≤◌ t 65536) where
+mod _ (S A c s : Float) (x y t C D : ℕ) (keys_S : Within (at x) S) (keys_A : Within (at y) A)
+    (first : Within (at C) c) (second : Within (at D) s) (C_low : N.◌≤◌ C 65536)
+    (D_low : N.◌≤◌ D 65536) (pair : N.◌≤◌ (N.◌+◌ C D) widest) (room : Room x y t)
+    (other_room : Room y x t) (small : N.◌≤◌ t 65536) where
   mixed : at x * at C + at y * at D + 1 // (2 ^ 22) ≤ at t
   mixed =
       let wide : at C + at D ≤ at widest =
@@ -79,11 +75,11 @@ mod _ (S A c s : Float) (x y t C D : ℕ)
       let either : N.◌≤◌ y x ⊎ N.◌≤◌ x y = omega in
       elim either [
         | inl h ↦
-          lin (at_mono _ _ h ✕ C_one & at_nonneg y ✕ wide & fits x y room) (reify atom)
-            unfold follows in tt
+            lin (at_mono _ _ h ✕ C_one & at_nonneg y ✕ wide & fits x y room) (reify atom)
+              unfold follows in tt
         | inr h ↦
-          lin (at_mono _ _ h ✕ D_one & at_nonneg x ✕ wide & fits y x other_room) (reify atom)
-            unfold follows in tt
+            lin (at_mono _ _ h ✕ D_one & at_nonneg x ✕ wide & fits y x other_room) (reify atom)
+              unfold follows in tt
       ]
     where
       fits : (x y : ℕ) → Room x y t → at x + at y * at 27570 + 1 // (2 ^ 22) ≤ at t
@@ -91,7 +87,9 @@ mod _ (S A c s : Float) (x y t C D : ℕ)
           let sum = nat_mono _ _ h in
           let all : nat (N.◌+◌ (N.◌+◌ (N.◌*◌ x 65536) (N.◌*◌ y 27570)) 1024)
               ≡ nat x * nat 65536 + nat y * nat 27570 + nat 1024 =
-            rw (nat-add (N.◌+◌ (N.◌*◌ x 65536) (N.◌*◌ y 27570)) 1024, nat-add (N.◌*◌ x 65536) (N.◌*◌ y 27570), nat-mul x 65536, nat-mul y 27570) refl in
+            rw (nat-add (N.◌+◌ (N.◌*◌ x 65536) (N.◌*◌ y 27570)) 1024,
+                nat-add (N.◌*◌ x 65536) (N.◌*◌ y 27570), nat-mul x 65536, nat-mul y 27570)
+              refl in
           lin (sum & all & nat-mul t 65536 & nat_of_at x & nat_of_at y & nat_of_at t) (reify atom)
             unfold follows in tt
 
@@ -116,11 +114,10 @@ mod _ (S A c s : Float) (x y t C D : ℕ)
 abbrev pub roomy : (S A : Float) → ℕ
 roomy S A = N.◌+◌ (N.◌+◌ (N.◌*◌ (size_up S) 65536) (N.◌*◌ (size_up A) 27570)) 1024
 
-abbrev pub room_for : (t : ℕ) → (S A : Float) → Bool
+abbrev pub room_for : (t : ℕ) (S A : Float) → Bool
 room_for t S A =
     (fits_in S (size_up S) && fits_in A (size_up A))
-      && (leb (roomy S A) (N.◌*◌ t 65536)
-        && leb (roomy A S) (N.◌*◌ t 65536))
+    && (leb (roomy S A) (N.◌*◌ t 65536) && leb (roomy A S) (N.◌*◌ t 65536))
 
 mod _ (t : ℕ) (small : N.◌≤◌ t 65536) (S A : Float) (fits : T (room_for t S A)) (yaw : Float) where
   angle : Float
@@ -166,15 +163,15 @@ mod _ (t : ℕ) (small : N.◌≤◌ t 65536) (S A : Float) (fits : T (room_for 
   unfolding i j angle
   steer_x_within =
       less S A (sines j) (sines i) (size_up S) (size_up A) t (entry j) (entry i) key_S key_A
-        (entry_within j j_low) (entry_within i i_low) (entry_most j j_low) (entry_most i i_low) turned
-        room_S room_A small
+        (entry_within j j_low) (entry_within i i_low) (entry_most j j_low) (entry_most i i_low)
+        turned room_S room_A small
 
   pub steer_z_within : Within (at t) (steer_z sines S A yaw)
   unfolding i j angle
   steer_z_within =
       more A S (sines j) (sines i) (size_up A) (size_up S) t (entry j) (entry i) key_A key_S
-        (entry_within j j_low) (entry_within i i_low) (entry_most j j_low) (entry_most i i_low) turned
-        room_A room_S small
+        (entry_within j j_low) (entry_within i i_low) (entry_most j j_low) (entry_most i i_low)
+        turned room_A room_S small
 
 abbrev pub both : (Bool → Bool) → Bool
 both f = f true && f false
@@ -188,8 +185,7 @@ every_key f = both λ w. both λ s. both λ a. both λ d. both λ sneak. f w s a
 
 pub for_every : (f : Bool → Bool → Bool → Bool → Bool → Bool)
     → T (every_key f)
-    → (w s a d sneak : Bool)
-    → T (f w s a d sneak)
+    → (w s a d sneak : Bool) → T (f w s a d sneak)
 for_every f h w s a d sneak =
     let h = for_both (λ w. both λ s. both λ a. both λ d. both λ sneak. f w s a d sneak) h w in
     let h = for_both (λ s. both λ a. both λ d. both λ sneak. f w s a d sneak) h s in
@@ -197,7 +193,7 @@ for_every f h w s a d sneak =
     let h = for_both (λ d. both λ sneak. f w s a d sneak) h d in
     for_both (λ sneak. f w s a d sneak) h sneak
 
-abbrev pub keys_fit : (t : ℕ) (grip : Float) → (w s a d sneak : Bool) → Bool
+abbrev pub keys_fit : (t : ℕ) (grip : Float) (w s a d sneak : Bool) → Bool
 keys_fit t grip w s a d sneak =
     let strafe = pressed a d sneak in
     let ahead = pressed w s sneak in
@@ -229,9 +225,11 @@ boost_within r =
     let i = index_of r in
     let low = index_low r in
     let own : Within (at 65536) (sines i) =
-      let (finite, h) = entry_within i low in (finite, ≤_trans _ _ _ h (at_mono _ _ (entry_most i low))) in
+      let (finite, h) = entry_within i low in
+      (finite, ≤_trans _ _ _ h (at_mono _ _ (entry_most i low))) in
     mul_within binary32 _ _ (at boost) (at_cap binary32 boost omega) own
-      (known C.jump_push boost tt) (lin (multiple (at boost) at_one) (reify atom) unfold follows in tt)
+      (known C.jump_push boost tt)
+      (lin (multiple (at boost) at_one) (reify atom) unfold follows in tt)
 
 pub boost_x_within : (yaw : Float) → Within (at boost) (boost_x sines yaw)
 boost_x_within yaw = boost_within (yaw ×ᶠ C.degree ×ᶠ C.steps_per_radian)

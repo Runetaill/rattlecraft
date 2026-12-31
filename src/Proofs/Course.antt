@@ -29,8 +29,7 @@ height_after y up d = (y ⊕ up) ⊕ d
 
 unfoldable pub arc : ℕ → Float × Float
 arc zero = (height_after one zero64 C.jump_speed, fallen_speed C.jump_speed)
-arc (suc k) =
-    let d = settle (arc k).1 in (height_after (arc k).0 zero64 d, fallen_speed d)
+arc (suc k) = let d = settle (arc k).1 in (height_after (arc k).0 zero64 d, fallen_speed d)
 
 abbrev pub frees : (y d : Float) → Bool
 frees y d = cond (zero64 <? d) (not (d <? zero64)) (cond (d <? zero64) (not (d <? (one ⊖ y))) true)
@@ -38,7 +37,7 @@ frees y d = cond (zero64 <? d) (not (d <? zero64)) (cond (d <? zero64) (not (d <
 pub free_stop : (y d top : Float)
     → T (frees y d)
     → (top ≤? zero64) ≡ false
-    → stop (record { lo = y; hi = top; }) ground d ≡ d
+    → stop (record { lo = y; hi = top }) ground d ≡ d
 free_stop y d top free above =
     cond_by (λ e. e ≡ d) ((zero64 <? d) && (top ≤? zero64)) _ _
       (λ t. absurd (subst T above (both_right (zero64 <? d) _ t)))
@@ -46,8 +45,9 @@ free_stop y d top free above =
         cond_by (λ e. e ≡ d) ((d <? zero64) && (one ≤? y)) _ d
           (λ behind.
             cond_by (λ e. e ≡ d) (d <? (one ⊖ y)) (one ⊖ y) d
-              (λ short. absurd (go (zero64 <? d) (d <? zero64) (d <? (one ⊖ y)) free
-                (both_left _ (one ≤? y) behind) short))
+              (λ short. absurd (
+                go (zero64 <? d) (d <? zero64) (d <? (one ⊖ y)) free (both_left _ (one ≤? y) behind)
+                  short))
               λ _. refl)
           λ _. refl
   where
@@ -59,7 +59,8 @@ free_stop y d top free above =
     go false false w h v t = absurd v
 
 abbrev pub flight : (y d : Float) → Bool
-flight y d = (frees y d && not ((y ⊕ d) <? one)) && (fits_in d 65536 && (fits_in y 262144 && (zero64 <? y)))
+flight y d =
+    (frees y d && not ((y ⊕ d) <? one)) && (fits_in d 65536 && (fits_in y 262144 && (zero64 <? y)))
 
 abbrev pub flies : ℕ → Bool
 flies k = flight (arc k).0 (settle (arc k).1)
@@ -89,7 +90,8 @@ course landed (suc k) =
 
 abbrev pub bounded : Bool → ℕ → Bool
 bounded landed k =
-    leb (course landed k).0 286200 && (leb (course landed k).1 30000 && leb 3277 (course landed k).1)
+    leb (course landed k).0 286200
+    && (leb (course landed k).1 30000 && leb 3277 (course landed k).1)
 
 every : ℕ → (ℕ → Bool) → Bool
 every zero f = true
@@ -127,7 +129,7 @@ abbrev pub last_fall : Float
 last_fall = settle (arc 10).1
 
 pub last_stop : (top : Float)
-    → stop (record { lo = last_height; hi = top; }) ground last_fall ≡ one ⊖ last_height
+    → stop (record { lo = last_height; hi = top }) ground last_fall ≡ one ⊖ last_height
 unfolding arc
 last_stop top = refl
 

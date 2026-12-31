@@ -32,9 +32,8 @@ huge : nat (2 ^ 60) ≤ largest binary64
 huge = nat_mono _ _ (leb→le _ _ tt)
 
 pub sum_in_range : (q : ℚ) → q ≤ nat (2 ^ 60) → neg q ≤ nat (2 ^ 60) → InRange binary64 q
-sum_in_range q over under =
-    (lin (under & huge) (reify atom) unfold follows in tt,
-      lin (over & huge) (reify atom) unfold follows in tt)
+sum_in_range q over under = (lin (under & huge) (reify atom) unfold follows in tt,
+    lin (over & huge) (reify atom) unfold follows in tt)
 
 mod _ (x y : Float) (X : IsFinite x) (Y : IsFinite y) (over : val x + val y ≤ nat (2 ^ 60))
     (under : neg (val x + val y) ≤ nat (2 ^ 60)) where
@@ -50,10 +49,7 @@ mod _ (x y : Float) (X : IsFinite x) (Y : IsFinite y) (over : val x + val y ≤ 
   pub sum_over : (c : ℚ) → Held binary64 c → c ≤ val x + val y → c ≤ val (x ⊕ y)
   sum_over c held h = subst₂ ◌≤◌ held (sym value.1) (fl_mono binary64 _ _ h)
 
-pub sum_mono : (x y d : Float)
-    → (X : IsFinite x)
-    → (Y : IsFinite y)
-    → (D : IsFinite d)
+pub sum_mono : (x y d : Float) (X : IsFinite x) (Y : IsFinite y) (D : IsFinite d)
     → val y + val d ≤ nat (2 ^ 60)
     → neg (val x + val d) ≤ nat (2 ^ 60)
     → val x ≤ val y
@@ -66,7 +62,11 @@ sum_mono x y d X Y D over under h =
 
 abbrev pub Tall : ℕ → Span → Type 0
 Tall k s =
-    IsFinite s.lo × IsFinite s.hi × (val s.lo ≤ val s.hi) × (val s.hi ≤ nat k) × (neg (val s.lo) ≤ nat k)
+    IsFinite s.lo
+    × IsFinite s.hi
+    × (val s.lo ≤ val s.hi)
+    × (val s.hi ≤ nat k)
+    × (neg (val s.lo) ≤ nat k)
 
 pub tall_shift : (k : ℕ) (s : Span) (d : Float)
     → N.◌≤◌ (N.◌+◌ k 4) (2 ^ 53)
@@ -86,11 +86,10 @@ tall_shift k s d room (D, size) (lo, hi, order, top, bottom) =
       lin (top & up & more & limit) (reify atom) unfold follows in tt in
     let hi_under : neg (val s.hi + val d) ≤ nat (2 ^ 60) =
       lin (order & bottom & down & more & limit) (reify atom) unfold follows in tt in
-    let least = sum_over s.lo d lo D lo_over lo_under (neg (nat (N.◌+◌ k 4)))
-      (Held-neg binary64 _ held)
-      (lin (bottom & down & more) (reify atom) unfold follows in tt) in
-    (sum_finite s.lo d lo D lo_over lo_under,
-      sum_finite s.hi d hi D hi_over hi_under,
+    let least =
+      sum_over s.lo d lo D lo_over lo_under (neg (nat (N.◌+◌ k 4))) (Held-neg binary64 _ held)
+        (lin (bottom & down & more) (reify atom) unfold follows in tt) in
+    (sum_finite s.lo d lo D lo_over lo_under, sum_finite s.hi d hi D hi_over hi_under,
       sum_mono s.lo s.hi d lo hi D hi_over lo_under order,
       sum_under s.hi d hi D hi_over hi_under (nat (N.◌+◌ k 4)) held
         (lin (top & up & more) (reify atom) unfold follows in tt),
@@ -107,8 +106,12 @@ width n = at 39328 + nat n * drift
 
 abbrev pub Reach : ℕ → ℕ → Span → Type 0
 Reach n P s =
-    IsFinite s.lo × IsFinite s.hi × (val s.lo ≤ val s.hi) × (val s.hi ≤ val s.lo + width n)
-      × (neg (val s.lo) ≤ nat (N.◌+◌ (2 ^ 23) n)) × (val s.lo ≤ at P)
+    IsFinite s.lo
+    × IsFinite s.hi
+    × (val s.lo ≤ val s.hi)
+    × (val s.hi ≤ val s.lo + width n)
+    × (neg (val s.lo) ≤ nat (N.◌+◌ (2 ^ 23) n))
+    × (val s.lo ≤ at P)
 
 slips : (q : ℚ)
     → q ≤ nat (2 ^ 24)
@@ -151,14 +154,14 @@ reach_shift n P Q s d soon near (D, size) far (lo, hi, order, wide, back, on) =
     let hi_over : val s.hi + val d ≤ nat (2 ^ 60) = lin hi_most (reify atom) unfold follows in tt in
     let hi_under : neg (val s.hi + val d) ≤ nat (2 ^ 60) =
       lin hi_least (reify atom) unfold follows in tt in
-    let least = sum_over s.lo d lo D lo_over lo_under (neg (nat (N.◌+◌ (2 ^ 23) (N.◌+◌ n 1))))
-      (Held-neg binary64 _ (nat_held _ omega))
-      (lin (back & start & later & next & down) (reify atom) unfold follows in tt) in
+    let least =
+      sum_over s.lo d lo D lo_over lo_under (neg (nat (N.◌+◌ (2 ^ 23) (N.◌+◌ n 1))))
+        (Held-neg binary64 _ (nat_held _ omega))
+        (lin (back & start & later & next & down) (reify atom) unfold follows in tt) in
     let lo_off = slips _ lo_most lo_least in
     let hi_off = slips _ hi_most hi_least in
     let lo_is = value s.lo d lo D lo_over lo_under in
     let hi_is = value s.hi d hi D hi_over hi_under in
     (lo_is.0, hi_is.0, sum_mono s.lo s.hi d lo hi D hi_over lo_under order,
       lin (lo_is.1 & hi_is.1 & lo_off.1 & hi_off.0 & wide & next) (reify atom) unfold follows in tt,
-      lin least (reify atom) unfold follows in tt,
-      far)
+      lin least (reify atom) unfold follows in tt, far)

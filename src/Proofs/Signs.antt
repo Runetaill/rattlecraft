@@ -2,8 +2,8 @@ from RattleFloats.Ieee use Float
 from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, val-zero
 from RattleFloats.Support.Numbers use T
 from RattleFloats.Value use IsFinite, val
-from Rattlecraft.Game.Java use of_ℤ, zero64, ◌<?◌, ◌≤?◌
 from RattleIntegers.Integer use pos
+from Rattlecraft.Game.Java use of_ℤ, zero64, ◌<?◌, ◌≤?◌
 from reals.Rational.Rat use 𝟘, 𝟙, ◌<◌, ◌≤◌
 from reals.Rational.RatLaws use ≤_dec
 from std.Bool use Bool, false, true
@@ -39,8 +39,9 @@ mod _ (x : Float) (finite : IsFinite x) where
   nonpos h = elim (≤_dec (val x) 𝟘) [
     | inl low ↦ low
     | inr above ↦
-      absurd (h ((lt_iff zero64 x tt finite).1 (subst (λ z. z < val x) (sym zero_is) above)))
+        absurd (h ((lt_iff zero64 x tt finite).1 (subst (λ z. z < val x) (sym zero_is) above)))
   ]
 
   pub not_low : 𝟘 < val x → (x ≤? zero64) ≡ false
-  not_low h = is_false _ λ low. h (subst (λ z. val x ≤ z) zero_is ((le_iff x zero64 finite tt).0 low))
+  not_low h =
+      is_false _ λ low. h (subst (λ z. val x ≤ z) zero_is ((le_iff x zero64 finite tt).0 low))

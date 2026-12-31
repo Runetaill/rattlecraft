@@ -12,12 +12,13 @@ from Rattlecraft.Game.Tick use
     rounds, settle, stay, stay_both, stay_x, stay_z, steered
 from Rattlecraft.Game.World use Box, World
 from Rattlecraft.Proofs.Push use
-    boost, boost_x_within, boost_z_within, every_key, for_every, keys_fit, steer_x_within, steer_z_within
+    boost, boost_x_within, boost_z_within, every_key, for_every, keys_fit, steer_x_within,
+    steer_z_within
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Sizes use Within, add_into, add_within, sub_into, sub_within, up_to
 from Rattlecraft.Proofs.Units use at, at-add, at_cap, at_mono, known
 from reals.Rational.Rat use 𝟘, ◌≤◌
-from reals.Rational.RatLaws use ≤_trans, ℚ_algebra
+from reals.Rational.RatLaws use ℚ_algebra, ≤_trans
 from reals.Solver.Order use abs-≤
 from std.Bool use Bool, cond, false, true
 from std.Path use refl, subst, sym, ◌≡◌
@@ -80,7 +81,6 @@ steered_within p i sprints m V t c fits small sum top (X, Z) =
     let S = part strafe strafe ahead grip in
     let A = part ahead strafe ahead grip in
     let own : T (keys_fit t grip i.forward i.back i.left i.right i.sneak) =
-      
       for_every (keys_fit t grip) fits i.forward i.back i.left i.right i.sneak in
     cond_all (λ (r : Motion). Sideways c r × (r.y ≡ m.y)) (pushes strafe ahead) _ m
       ((plus V t c _ _ sum top X (steer_x_within t small S A own i.yaw),
@@ -99,7 +99,7 @@ leap p i sprints = record {
 }
 
 walk : Player → Motion
-walk p = record { x = settle p.vx; y = settle p.vy; z = settle p.vz; }
+walk p = record { x = settle p.vx; y = settle p.vy; z = settle p.vz }
 
 pub not_jumped : (p : Player) (i : Input) (sprints : Bool) (V : ℕ)
     → jumps p i ≡ false
@@ -107,10 +107,10 @@ pub not_jumped : (p : Player) (i : Input) (sprints : Bool) (V : ℕ)
     → Sideways V (jumped sines p i sprints) × ((jumped sines p i sprints).y ≡ settle p.vy)
 unfolding leap walk
 not_jumped p i sprints V stays (X, Z) =
-    subst (λ (b : Bool). let m = cond b (leap p i sprints) (walk p) in
-        Sideways V m × (m.y ≡ settle p.vy))
-      (sym stays)
-      ((settle_within V p.vx X, settle_within V p.vz Z), refl)
+    subst
+      (λ (b : Bool).
+        let m = cond b (leap p i sprints) (walk p) in Sideways V m × (m.y ≡ settle p.vy))
+      (sym stays) ((settle_within V p.vx X, settle_within V p.vz Z), refl)
 
 pub has_jumped : (p : Player) (i : Input) (sprints : Bool) (V c : ℕ)
     → jumps p i ≡ true
@@ -122,22 +122,18 @@ unfolding leap walk
 has_jumped p i sprints V c leaps sum top (X, Z) =
     let still_x = settle_within V p.vx X in
     let still_z = settle_within V p.vz Z in
-    subst (λ (b : Bool). let m = cond b (leap p i sprints) (walk p) in
-        Sideways c m × (m.y ≡ C.jump_speed))
+    subst
+      (λ (b : Bool).
+        let m = cond b (leap p i sprints) (walk p) in Sideways c m × (m.y ≡ C.jump_speed))
       (sym leaps)
       ((cond_all (Within (at c)) sprints _ _
-          (minus V boost c _ _ sum top still_x (boost_x_within i.yaw))
-          (looser _ omega still_x),
+            (minus V boost c _ _ sum top still_x (boost_x_within i.yaw)) (looser _ omega still_x),
           cond_all (Within (at c)) sprints _ _
-            (plus V boost c _ _ sum top still_z (boost_z_within i.yaw))
-            (looser _ omega still_z)),
+            (plus V boost c _ _ sum top still_z (boost_z_within i.yaw)) (looser _ omega still_z)),
         refl)
 
-pull_within : (n : ℕ) (v : Float)
-    → N.◌≤◌ 3277 n
-    → N.◌≤◌ n (2 ^ 24)
-    → Within (at n) v
-    → Within (at n) (pull v)
+pull_within :
+    (n : ℕ) (v : Float) → N.◌≤◌ 3277 n → N.◌≤◌ n (2 ^ 24) → Within (at n) v → Within (at n) (pull v)
 pull_within n v low top h =
     let cap = at_cap binary64 n top in
     let step = known C.sneak_step 3277 tt in
@@ -145,19 +141,17 @@ pull_within n v low top h =
     let positive : 𝟘 ≤ val C.sneak_step = Signs.nonneg C.sneak_step tt tt in
     let size = up_to (val v) (at n) h.1 in
     let short = up_to (val C.sneak_step) (at 3277) step.1 in
-    cond_all (Within (at n)) _ zero64 _ (looser zero64 omega (known zero64 0 tt))
-      (cond_by (Within (at n)) (zero64 <? v) (v ⊖ C.sneak_step) (v ⊕ C.sneak_step)
+    cond_all (Within (at n)) _ zero64 _ (looser zero64 omega (known zero64 0 tt)) (
+      cond_by (Within (at n)) (zero64 <? v) (v ⊖ C.sneak_step) (v ⊕ C.sneak_step)
         (λ above.
           let above = Signs.positive v h.0 above in
-          sub_into binary64 v C.sneak_step (at n) cap h.0 step.0
-            (abs-≤ ℚ_algebra _ _
-              (lin (size.0 & positive) (reify atom) unfold follows in tt)
+          sub_into binary64 v C.sneak_step (at n) cap h.0 step.0 (
+            abs-≤ ℚ_algebra _ _ (lin (size.0 & positive) (reify atom) unfold follows in tt)
               (lin (above & short.0 & room) (reify atom) unfold follows in tt)))
         λ under.
           let under = Signs.nonpos v h.0 under in
-          add_into binary64 v C.sneak_step (at n) cap h.0 step.0
-            (abs-≤ ℚ_algebra _ _
-              (lin (under & short.0 & room) (reify atom) unfold follows in tt)
+          add_into binary64 v C.sneak_step (at n) cap h.0 step.0 (
+            abs-≤ ℚ_algebra _ _ (lin (under & short.0 & room) (reify atom) unfold follows in tt)
               (lin (size.1 & positive) (reify atom) unfold follows in tt)))
 
 pub stay_within : (world : World) (b : Box) (x z : Float) (n : ℕ)
@@ -185,5 +179,4 @@ stay_within world b x z n low top X Z = both rounds _ _ (alone_x rounds x X) (al
     both zero x z X Z = (X, Z)
     both (suc k) x z X Z =
         cond_all (λ (to : Float × Float). Within (at n) to.0 × Within (at n) to.1) _ _ (x, z)
-          (both k (pull x) (pull z) (pull_within n x low top X) (pull_within n z low top Z))
-          (X, Z)
+          (both k (pull x) (pull z) (pull_within n x low top X) (pull_within n z low top Z)) (X, Z)

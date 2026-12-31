@@ -1,5 +1,5 @@
-from RattleFloats.Ieee use Float, Format
 use RattleFloats.Ieee as F
+from RattleFloats.Ieee use Float, Format
 from RattleFloats.Proofs.FloatOps use InRange, add_val, mul_val, neg_val, sub_val
 from RattleFloats.Proofs.Held use Held, fl_stays
 from RattleFloats.Proofs.Rounding use fl_mono
@@ -17,9 +17,8 @@ abbrev pub Cap : Format → ℚ → Type 0
 Cap f c = Held f c × (c ≤ largest f)
 
 pub up_to : (x c : ℚ) → abs x ≤ c → (x ≤ c) × (neg x ≤ c)
-up_to x c h =
-    (lin (≤-abs ℚ_algebra x & h) (reify atom) unfold follows in tt,
-      lin (neg-≤-abs ℚ_algebra x & h) (reify atom) unfold follows in tt)
+up_to x c h = (lin (≤-abs ℚ_algebra x & h) (reify atom) unfold follows in tt,
+    lin (neg-≤-abs ℚ_algebra x & h) (reify atom) unfold follows in tt)
 
 pub in_range : (f : Format) (x c : ℚ) → Cap f c → abs x ≤ c → InRange f x
 in_range f x c (_, top) h =
@@ -63,8 +62,9 @@ mod _ (f : Format) (x y : Float) {a b : ℚ} (c : ℚ) (cap : Cap f c) where
 pub neg_within : {c : ℚ} (x : Float) → Within c x → Within c (F.neg x)
 neg_within {c} x (finite, h) =
     let (still, value) = neg_val x finite in
-    (still, subst (λ z. abs z ≤ c) (sym value)
-      (lin (abs-neg ℚ_algebra (val x) & h) (reify atom) unfold follows in tt))
+    (still,
+      subst (λ z. abs z ≤ c) (sym value)
+        (lin (abs-neg ℚ_algebra (val x) & h) (reify atom) unfold follows in tt))
 
 pub add_below : (f : Format) (x y : Float) (b c : ℚ)
     → Cap f b

@@ -5,8 +5,7 @@ from RattleIeee.Float use Float, binary32, binary64, neg, with_sign
 use Rattlecraft.Game.Constants as C
 from Rattlecraft.Game.Java use
     differ, f32, f64, index_of, zero64, ◌+ᶠ◌, ◌-ᶠ◌, ◌<?◌, ◌×ᶠ◌, ◌≤?◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
-from Rattlecraft.Game.World use
-    Box, World, shift, slide_X, slide_Y, slide_Z, sweep, touching
+from Rattlecraft.Game.World use Box, World, shift, slide_X, slide_Y, slide_Z, sweep, touching
 from native.Bool use eqb
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
@@ -77,19 +76,16 @@ aged p = record {
 abbrev pub tapped : Player → Input → Sprint → Sprint
 tapped p i s =
     cond (p.on_ground && (not p.sneaked && (not p.went && (goes i && not s.on))))
-      (cond (positive s.tap || i.sprint) (record { on = true; tap = s.tap; time = 600; })
-        (record { on = s.on; tap = 7; time = s.time; }))
+      (cond (positive s.tap || i.sprint) (record { on = true; tap = s.tap; time = 600 })
+        (record { on = s.on; tap = 7; time = s.time }))
       s
 
 abbrev pub held : Input → Sprint → Sprint
-held i s =
-    cond (not s.on && (goes i && i.sprint)) (record { on = true; tap = s.tap; time = 600; }) s
+held i s = cond (not s.on && (goes i && i.sprint)) (record { on = true; tap = s.tap; time = 600 }) s
 
 abbrev pub broken : Player → Input → Sprint → Sprint
 broken p i s =
-    cond (s.on && (not (goes i) || p.against_wall))
-      (record { on = false; tap = s.tap; time = 0; })
-      s
+    cond (s.on && (not (goes i) || p.against_wall)) (record { on = false; tap = s.tap; time = 0 }) s
 
 abbrev pub sprint_after : Player → Input → Sprint
 sprint_after p i = broken p i (held i (tapped p i (aged p)))
@@ -145,7 +141,7 @@ jumped table p i sprints =
         y = C.jump_speed;
         z = cond sprints (settle p.vz ⊕ boost_z table i.yaw) (settle p.vz);
       })
-      (record { x = settle p.vx; y = settle p.vy; z = settle p.vz; })
+      (record { x = settle p.vx; y = settle p.vy; z = settle p.vz })
 
 abbrev pub steered : Sines → Player → Input → (sprints : Bool) → Motion → Motion
 steered table p i sprints m =
@@ -154,9 +150,13 @@ steered table p i sprints m =
     let grip = friction p sprints in
     cond (pushes strafe ahead)
       (record {
-        x = m.x ⊕ steer_x table (part strafe strafe ahead grip) (part ahead strafe ahead grip) i.yaw;
+        x =
+            m.x
+            ⊕ steer_x table (part strafe strafe ahead grip) (part ahead strafe ahead grip) i.yaw;
         y = m.y;
-        z = m.z ⊕ steer_z table (part strafe strafe ahead grip) (part ahead strafe ahead grip) i.yaw;
+        z =
+            m.z
+            ⊕ steer_z table (part strafe strafe ahead grip) (part ahead strafe ahead grip) i.yaw;
       })
       m
 
@@ -165,12 +165,9 @@ empty [] = true
 empty (b ∷ near) = false
 
 abbrev pub drops : World → Box → (x z : Float) → Bool
-drops world b x z =
-    empty (touching world (record {
-      X = shift b.X x;
-      Y = shift b.Y (f64 13830554455654793216);
-      Z = shift b.Z z;
-    }))
+drops world b x z = empty (
+    touching world
+      (record { X = shift b.X x; Y = shift b.Y (f64 13830554455654793216); Z = shift b.Z z }))
 
 abbrev pub pull : Float → Float
 pull v =
@@ -191,24 +188,22 @@ abbrev pub stay_both : ℕ → World → Box → (x z : Float) → Float × Floa
 stay_both zero world b x z = (x, z)
 stay_both (suc n) world b x z =
     cond (differ x zero64 && (differ z zero64 && drops world b x z))
-      (stay_both n world b (pull x) (pull z))
-      (x, z)
+      (stay_both n world b (pull x) (pull z)) (x, z)
 
 abbrev pub rounds : ℕ
 rounds = 1000
 
 abbrev pub stay : World → Box → (x z : Float) → Float × Float
-stay world b x z =
-    stay_both rounds world b (stay_x rounds world b x) (stay_z rounds world b z)
+stay world b x z = stay_both rounds world b (stay_x rounds world b x) (stay_z rounds world b z)
 
 abbrev pub slide : List Box → Box → (up x z : Float) → Float × Float
 slide near b up x z =
     let lifted = shift b.Y up in
-    let far = slide_X near (record { X = b.X; Y = lifted; Z = b.Z; }) x in
-    (far, slide_Z near (record { X = shift b.X far; Y = lifted; Z = b.Z; }) z)
+    let far = slide_X near (record { X = b.X; Y = lifted; Z = b.Z }) x in
+    (far, slide_Z near (record { X = shift b.X far; Y = lifted; Z = b.Z }) z)
 
 abbrev pub swept : Box → (x y z : Float) → Box
-swept b x y z = record { X = sweep b.X x; Y = sweep b.Y y; Z = sweep b.Z z; }
+swept b x y z = record { X = sweep b.X x; Y = sweep b.Y y; Z = sweep b.Z z }
 
 abbrev pub distance : Float × Float → Float
 distance way = (way.0 ⊗ way.0) ⊕ (way.1 ⊗ way.1)
@@ -223,40 +218,33 @@ abbrev pub straight : World → Box → (x y z : Float) → Way
 straight world b x y z =
     let near = touching world (swept b x y z) in
     let fall = slide_Y near b y in
-    let way = slide near b fall x z in record { up = zero64; x = way.0; y = fall; z = way.1; }
+    let way = slide near b fall x z in record { up = zero64; x = way.0; y = fall; z = way.1 }
 
 abbrev pub stepped : World → Box → (x z : Float) → Way
 stepped world b x z =
     let near = touching world (swept b x C.step_height z) in
-    let wide = slide_Y near (record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z; }) C.step_height in
+    let wide = slide_Y near (record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z }) C.step_height in
     let own = slide_Y near b C.step_height in
     let first = slide near b wide x z in
     let second = slide near b own x z in
     let longer = distance second <? distance first in
     let up = cond longer wide own in
     let best = cond longer first second in
-    let over : Box = record {
-      X = shift b.X best.0;
-      Y = shift b.Y up;
-      Z = shift b.Z best.1;
-    } in
-    record { up = up; x = best.0; y = slide_Y near over (neg up); z = best.1; }
+    let over : Box = record { X = shift b.X best.0; Y = shift b.Y up; Z = shift b.Z best.1 } in
+    record { up = up; x = best.0; y = slide_Y near over (neg up); z = best.1 }
 
 abbrev pub way : World → Player → (x y z : Float) → Way
 way world p x y z =
     let first = straight world p.box x y z in
-    cond ((p.on_ground || (differ y first.y && (y <? zero64)))
+    cond
+      ((p.on_ground || (differ y first.y && (y <? zero64)))
         && (differ x first.x || differ z first.z))
       (let second = stepped world p.box x z in
         cond (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second)
       first
 
 abbrev pub moved : Box → Way → Box
-moved b w = record {
-  X = shift b.X w.x;
-  Y = shift (shift b.Y w.up) w.y;
-  Z = shift b.Z w.z;
-}
+moved b w = record { X = shift b.X w.x; Y = shift (shift b.Y w.up) w.y; Z = shift b.Z w.z }
 
 abbrev pub kept : (wanted got motion : Float) → Float
 kept wanted got motion = cond (differ wanted got) zero64 motion

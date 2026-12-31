@@ -22,16 +22,16 @@ abbrev pub World : Type 0
 World = List Block
 
 abbrev pub cell : ℤ → Span
-cell n = record { lo = of_ℤ n; hi = of_ℤ (n +ℤ pos 1); }
+cell n = record { lo = of_ℤ n; hi = of_ℤ (n +ℤ pos 1) }
 
 abbrev pub box_of : Block → Box
-box_of b = record { X = cell b.x; Y = cell b.y; Z = cell b.z; }
+box_of b = record { X = cell b.x; Y = cell b.y; Z = cell b.z }
 
 abbrev pub shift : Span → Float → Span
-shift s d = record { lo = s.lo ⊕ d; hi = s.hi ⊕ d; }
+shift s d = record { lo = s.lo ⊕ d; hi = s.hi ⊕ d }
 
 abbrev pub sweep : Span → Float → Span
-sweep s d = record { lo = s.lo ⊕ min0 d; hi = s.hi ⊕ max0 d; }
+sweep s d = record { lo = s.lo ⊕ min0 d; hi = s.hi ⊕ max0 d }
 
 abbrev pub meets : Span → Span → Bool
 meets a b = (a.lo <? b.hi) && (b.lo <? a.hi)
@@ -41,8 +41,7 @@ hits a b = meets a.X b.X && (meets a.Y b.Y && meets a.Z b.Z)
 
 abbrev pub touching : World → Box → List Box
 touching [] a = []
-touching (b ∷ world) a =
-    cond (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
+touching (b ∷ world) a = cond (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
 
 abbrev pub stop : (a b : Span) → Float → Float
 stop a b d =
@@ -51,15 +50,12 @@ stop a b d =
 
 abbrev pub slide_X : List Box → Box → Float → Float
 slide_X [] a d = d
-slide_X (b ∷ near) a d =
-    slide_X near a (cond (meets a.Y b.Y && meets a.Z b.Z) (stop a.X b.X d) d)
+slide_X (b ∷ near) a d = slide_X near a (cond (meets a.Y b.Y && meets a.Z b.Z) (stop a.X b.X d) d)
 
 abbrev pub slide_Y : List Box → Box → Float → Float
 slide_Y [] a d = d
-slide_Y (b ∷ near) a d =
-    slide_Y near a (cond (meets a.X b.X && meets a.Z b.Z) (stop a.Y b.Y d) d)
+slide_Y (b ∷ near) a d = slide_Y near a (cond (meets a.X b.X && meets a.Z b.Z) (stop a.Y b.Y d) d)
 
 abbrev pub slide_Z : List Box → Box → Float → Float
 slide_Z [] a d = d
-slide_Z (b ∷ near) a d =
-    slide_Z near a (cond (meets a.X b.X && meets a.Y b.Y) (stop a.Z b.Z d) d)
+slide_Z (b ∷ near) a d = slide_Z near a (cond (meets a.X b.X && meets a.Y b.Y) (stop a.Z b.Z d) d)

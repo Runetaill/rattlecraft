@@ -13,15 +13,15 @@ from Rattlecraft.Game.World use Span, World, meets, shift, slide_Y, stop
 from Rattlecraft.Proofs.Blocks use Gap, Left, Right, Under, fall_Y, free_Y, ground
 from Rattlecraft.Proofs.Body use Reach, reach_shift, sum_in_range, sum_under, ticks, width
 from Rattlecraft.Proofs.Course use
-    fallen_speed, flight, frees, slowed, free_stop, height_after, one, rest, stand_at
+    fallen_speed, flight, free_stop, frees, height_after, one, rest, slowed, stand_at
 from Rattlecraft.Proofs.Motion use Sideways, looser
 from Rattlecraft.Proofs.Phase use Common, Standing, carry, further
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Sizes use Within, up_to
 from Rattlecraft.Proofs.Table use both_left, both_right
-from Rattlecraft.Proofs.Units use at, at-add, at_held, at_low, at_mono, at_nonneg, fits_in, known
-from Rattlecraft.Proofs.Ways use Caught, clear_way, close, plain_way, same_self, solids, step_way, way_to
-from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌<◌, ◌≤◌
+from Rattlecraft.Proofs.Units use at, at_held, at_low, at_mono, at_nonneg, fits_in, known
+from Rattlecraft.Proofs.Ways use Caught, clear_way, close, same_self, solids, way_to
+from reals.Rational.Rat use nat, 𝟘, ◌<◌, ◌≤◌
 from reals.Rational.RatLaws use nat_mono, ≤_trans
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.Logic use inl, inr, ◌⊎◌
@@ -30,8 +30,8 @@ from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 pub short : (n : ℕ) → N.◌≤◌ n ticks → width n ≤ at 41376
 short n few = lin (nat_mono _ _ few) (reify atom) unfold follows in tt
 
-mod _ (n P : ℕ) (few : N.◌≤◌ n ticks) (near : N.◌≤◌ P 286200) (b : Span) (reach : Reach n P b) (s : Span)
-    where
+mod _ (n P : ℕ) (few : N.◌≤◌ n ticks) (near : N.◌≤◌ P 286200) (b : Span) (reach : Reach n P b)
+    (s : Span) where
   before : val b.hi ≤ at 327576
   before =
       lin (short n few & reach.3 & reach.5 & at_mono _ _ near) (reify atom) unfold follows in tt
@@ -67,20 +67,24 @@ one_of false b h = inr h
 
 abbrev pub Touch : (y d e : Float) → Type 0
 Touch y d e =
-    (hi : Float) → let s : Span = record { lo = y; hi = hi; } in
-    (stop s ground d ≡ e) × (stop s ground e ≡ e) × (meets (shift s e) ground ≡ false)
+    (hi : Float)
+    → let s : Span = record { lo = y; hi = hi } in
+      (stop s ground d ≡ e) × (stop s ground e ≡ e) × (meets (shift s e) ground ≡ false)
 
 mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player) (i : Input)
-    (s : Sprint) (m : Motion) (x z : Float) (P V M D : ℕ) (near : N.◌≤◌ P 286200) (small : N.◌≤◌ M 65536)
-    (common : Common n (P, V) p) (side : Sideways M m) (X : Within (at M) x) (Z : Within (at M) z)
-    (dragged : Within (at D) (drag p)) (y d : Float) (lo_is : p.box.Y.lo ≡ y) (y_is : m.y ≡ d) where
+    (s : Sprint) (m : Motion) (x z : Float) (P V M D : ℕ) (near : N.◌≤◌ P 286200)
+    (small : N.◌≤◌ M 65536) (common : Common n (P, V) p) (side : Sideways M m) (X : Within (at M) x)
+    (Z : Within (at M) z) (dragged : Within (at D) (drag p)) (y d : Float) (lo_is : p.box.Y.lo ≡ y)
+    (y_is : m.y ≡ d) where
   pub glide : (Q c : ℕ)
       → T (flight y d)
       → N.◌≤◌ (slowed M D) c
       → N.◌≤◌ c (2 ^ 24)
       → val (p.box.X.lo ⊕ x) ≤ at Q
       → let next = after p i s m x z (way world p x m.y z) in
-      (next.on_ground ≡ false) × (next.box.Y.lo ≡ height_after y zero64 d) × (next.vy ≡ fallen_speed d)
+        (next.on_ground ≡ false)
+        × (next.box.Y.lo ≡ height_after y zero64 d)
+        × (next.vy ≡ fallen_speed d)
         × Common (N.◌+◌ n 1) (Q, c) next
   glide Q c free low top far =
       let moves = both_left (frees y d && not ((y ⊕ d) <? one)) _ free in
@@ -90,12 +94,12 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
       let Y_size = known y 262144 (both_left (fits_in y 262144) _ rest) in
       let positive : 𝟘 < val y = Signs.positive y Y_size.0 (both_right (fits_in y 262144) _ rest) in
       let tall = common.3 in
-      let hi_above : 𝟘 < val p.box.Y.hi = λ below.
-        positive (lin (tall.2 & below & ap val lo_is) (reify atom) unfold follows in tt) in
+      let hi_above : 𝟘 < val p.box.Y.hi =
+        λ below. positive (lin (tall.2 & below & ap val lo_is) (reify atom) unfold follows in tt) in
       let hi = p.box.Y.hi in
       let free_way : stop p.box.Y ground m.y ≡ m.y =
         subst (λ e. stop p.box.Y ground e ≡ e) (sym y_is)
-          (subst (λ v. stop (record { lo = v; hi = hi; }) ground d ≡ d) (sym lo_is)
+          (subst (λ v. stop (record { lo = v; hi = hi }) ground d ≡ d) (sym lo_is)
             (free_stop y d hi (both_left (frees y d) _ moves)
               (Signs.not_low hi tall.1 hi_above))) in
       let falls : slide_Y (close 5 world gapped p x m.y z) p.box m.y ≡ m.y =
@@ -110,19 +114,19 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
       let finite : IsFinite m.y = subst IsFinite (sym y_is) size.0 in
       let next : Way → Player = λ w. after p i s m x z w in
       subst
-        (λ w. ((next w).on_ground ≡ false) × ((next w).box.Y.lo ≡ height_after y zero64 d)
-          × ((next w).vy ≡ fallen_speed d) × Common (N.◌+◌ n 1) (Q, c) (next w))
-        (sym goes)
-        (no_drop m.y finite,
+        (λ w.
+          ((next w).on_ground ≡ false)
+          × ((next w).box.Y.lo ≡ height_after y zero64 d)
+          × ((next w).vy ≡ fallen_speed d)
+          × Common (N.◌+◌ n 1) (Q, c) (next w))
+        (sym goes) (no_drop m.y finite,
           subst (λ v. (v ⊕ zero64) ⊕ m.y ≡ height_after y zero64 d) (sym lo_is)
             (ap (λ v. (y ⊕ zero64) ⊕ v) y_is),
           subst (λ (b : Bool). (cond b zero64 m.y ⊖ C.gravity) ⊗ C.fall_drag ≡ fallen_speed d)
-            (sym (same_self m.y finite))
-            (ap fallen_speed y_is),
-          carry n P V M D Q c p i s m x z zero64 m.y soon (omega only near) small low top dragged side X
-            (four _ (known zero64 262144 tt))
-            (four _ (subst (Within (at 262144)) (sym y_is) (looser d omega size)))
-            far common)
+            (sym (same_self m.y finite)) (ap fallen_speed y_is),
+          carry n P V M D Q c p i s m x z zero64 m.y soon (omega only near) small low top dragged
+            side X (four _ (known zero64 262144 tt))
+            (four _ (subst (Within (at 262144)) (sym y_is) (looser d omega size))) far common)
 
   pub grounded : (landed : Bool) (up e : Float)
       → (y ⊕ up) ⊕ e ≡ one
@@ -138,7 +142,8 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
         subst (λ v. (cond (differ v e) zero64 v ⊖ C.gravity) ⊗ C.fall_drag ≡ rest) (sym y_is)
           (subst (λ (b : Bool). (cond b zero64 d ⊖ C.gravity) ⊗ C.fall_drag ≡ rest)
             (sym (Signs.is_true _ (both_left (differ d e) _ (subst T (sym hits) tt)))) refl),
-        carry n P V M D _ _ p i s m x z up e soon (omega only near) small low (stand_top landed) dragged side X Up E far common)
+        carry n P V M D _ _ p i s m x z up e soon (omega only near) small low (stand_top landed)
+          dragged side X Up E far common)
 
   pub settles : (e : Float)
       → Touch y d e
@@ -149,17 +154,19 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
       let near = close 5 world gapped p x m.y z in
       let (stops, still, above) = touch hi in
       let first : stop p.box.Y ground m.y ≡ e =
-        subst₂ (λ v w. stop (record { lo = v; hi = hi; }) ground w ≡ e) (sym lo_is) (sym y_is) stops in
+        subst₂ (λ v w. stop (record { lo = v; hi = hi }) ground w ≡ e) (sym lo_is) (sym y_is)
+          stops in
       let second : stop p.box.Y ground e ≡ e =
-        subst (λ v. stop (record { lo = v; hi = hi; }) ground e ≡ e) (sym lo_is) still in
+        subst (λ v. stop (record { lo = v; hi = hi }) ground e ≡ e) (sym lo_is) still in
       let over : meets (shift p.box.Y e) ground ≡ false =
-        subst (λ v. meets (shift (record { lo = v; hi = hi; }) e) ground ≡ false) (sym lo_is) above in
+        subst (λ v. meets (shift (record { lo = v; hi = hi }) e) ground ≡ false) (sym lo_is)
+          above in
       elim (fall_Y 5 near p.box m.y (solids 5 world gapped p x m.y z)
         (subst (λ v. stop p.box.Y ground v ≡ v) (sym first) second)) [
-        | inl past ↦ inl past
-        | inr (lands, under) ↦
-          inr (clear_way 5 world gapped p x m.y z e X.0 Z.0 (lands ∙ first) over, under)
-      ]
+          | inl past ↦ inl past
+          | inr (lands, under) ↦
+              inr (clear_way 5 world gapped p x m.y z e X.0 Z.0 (lands ∙ first) over, under)
+        ]
 
   from_zero : val p.box.X.lo ≤ 𝟘 → val (p.box.X.lo ⊕ x) ≤ at M
   from_zero low =
@@ -179,37 +186,40 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
       → Caught 5 world gapped p x m.y z
       → val (p.box.X.lo ⊕ x) ≤ at Q
   from_step Q P_low M_low Q_low (s, side_of, inr over) =
-      let passed = reach_shift n P (N.◌+◌ P M) p.box.X x soon (omega only near)
-        (X.0, ≤_trans _ _ _ X.1 (at_low M small))
-        (further n P M p.box.X x soon omega small X common.2) common.2 in
-      let low = is_left (N.◌+◌ n 1) (N.◌+◌ P M) (omega only soon) omega
-        (shift p.box.X x) passed s side_of over in
+      let passed =
+        reach_shift n P (N.◌+◌ P M) p.box.X x soon (omega only near)
+          (X.0, ≤_trans _ _ _ X.1 (at_low M small))
+          (further n P M p.box.X x soon omega small X common.2) common.2 in
+      let low =
+        is_left (N.◌+◌ n 1) (N.◌+◌ P M) (omega only soon) omega (shift p.box.X x) passed s side_of
+          over in
       ≤_trans _ _ _ low (at_nonneg Q)
-  from_step Q P_low M_low Q_low (s, side_of, inl hit) =
-      elim (one_of _ (x <? zero64) hit) [
-        | inl ahead ↦
-          ≤_trans _ _ _
-            (from_zero (behind side_of (both_right (zero64 <? x) _ ahead)))
-            (at_mono _ _ M_low)
-        | inr back_off ↦
-          let (lo, hi, order, wide, back, on) = common.2 in
-          let slower = Signs.negative x X.0 back_off in
-          let (x_up, x_under) = up_to (val x) (at M) X.1 in
-          let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
-          let room = at_low M small in
-          let limit = at_mono _ _ P_low in
-          let limited = at_low Q Q_low in
-          sum_under p.box.X.lo x lo X.0 (lin (on & limit & limited & slower) (reify atom) unfold follows in tt)
-            (lin (back & start & x_under & room) (reify atom) unfold follows in tt)
-            (at Q) (at_held binary64 Q (omega only Q_low))
-            (lin (on & limit & slower) (reify atom) unfold follows in tt)
-      ]
+  from_step Q P_low M_low Q_low (s, side_of, inl hit) = elim (one_of _ (x <? zero64) hit) [
+    | inl ahead ↦
+        ≤_trans _ _ _ (from_zero (behind side_of (both_right (zero64 <? x) _ ahead)))
+          (at_mono _ _ M_low)
+    | inr back_off ↦
+        let (lo, hi, order, wide, back, on) = common.2 in
+        let slower = Signs.negative x X.0 back_off in
+        let (x_up, x_under) = up_to (val x) (at M) X.1 in
+        let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
+        let room = at_low M small in
+        let limit = at_mono _ _ P_low in
+        let limited = at_low Q Q_low in
+        sum_under p.box.X.lo x lo X.0
+          (lin (on & limit & limited & slower) (reify atom) unfold follows in tt)
+          (lin (back & start & x_under & room) (reify atom) unfold follows in tt) (at Q)
+          (at_held binary64 Q (omega only Q_low))
+          (lin (on & limit & slower) (reify atom) unfold follows in tt)
+  ]
     where
-      behind : (Left s ⊎ Right 5 s)
+      behind :
+          (Left s ⊎ Right 5 s)
           → T ((p.box.X.hi ≤? s.lo) && ((s.lo ⊖ p.box.X.hi) <? x))
           → val p.box.X.lo ≤ 𝟘
       behind (inl ((lo, low), _)) h =
-          let on = (le_iff p.box.X.hi s.lo common.2.1 lo).0 (both_left _ ((s.lo ⊖ p.box.X.hi) <? x) h) in
+          let on =
+            (le_iff p.box.X.hi s.lo common.2.1 lo).0 (both_left _ ((s.lo ⊖ p.box.X.hi) <? x) h) in
           lin (common.2.2 & on & low) (reify atom) unfold follows in tt
       behind (inr (lo, far, most)) h =
           let (p_lo, p_hi, order, wide, back, on) = common.2 in
@@ -217,12 +227,15 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
           let limit = at_mono _ _ P_low in
           let limited = at_low Q Q_low in
           let narrow = short n (omega only soon) in
-          let gap = sub_val binary64 s.lo p.box.X.hi lo p_hi
-            (sum_in_range _ (lin (most & order & back & start) (reify atom) unfold follows in tt)
-              (lin (far & wide & on & limit & limited & narrow) (reify atom) unfold follows in tt)) in
-          let apart = subst₂ ◌≤◌ (at_held binary64 131072 omega) (sym gap.1)
-            (fl_mono binary64 (at 131072) _
-              (lin (far & wide & on & limit & limited & narrow) (reify atom) unfold follows in tt)) in
-          let reached = (lt_iff (s.lo ⊖ p.box.X.hi) x gap.0 X.0).0 (both_right (p.box.X.hi ≤? s.lo) _ h) in
+          let gap = sub_val binary64 s.lo p.box.X.hi lo p_hi (
+            sum_in_range _ (lin (most & order & back & start) (reify atom) unfold follows in tt) (
+              lin (far & wide & on & limit & limited & narrow) (reify atom)
+                unfold follows in tt)) in
+          let apart = subst₂ ◌≤◌ (at_held binary64 131072 omega) (sym gap.1) (
+            fl_mono binary64 (at 131072) _ (
+              lin (far & wide & on & limit & limited & narrow) (reify atom)
+                unfold follows in tt)) in
+          let reached =
+            (lt_iff (s.lo ⊖ p.box.X.hi) x gap.0 X.0).0 (both_right (p.box.X.hi ≤? s.lo) _ h) in
           let x_up = (up_to (val x) (at M) X.1).0 in
           absurd (reached (lin (apart & x_up & at_low M small) (reify atom) unfold follows in tt))

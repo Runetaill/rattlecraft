@@ -1,13 +1,13 @@
 from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleFloats.Ieee use Float, down, fin, inf, nan, up
 from RattleFloats.Support.Numbers use T, leb
-from Rattlecraft.Game.SineTable use rows, sines
-from Rattlecraft.Proofs.Units use at, fits_in, known
 from RattleSep.Proofs.Ieee.Numbers use leb→le
+from Rattlecraft.Game.SineTable use rows, sines
 from Rattlecraft.Proofs.Sizes use Within
+from Rattlecraft.Proofs.Units use at, fits_in, known
 from std.Bool use Bool, false, true, ◌&&◌
-from std.Path use subst, sym, ◌≡◌
 from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, sym, ◌≡◌
 
 abbrev pub all_bits : ℕ → (ℕ → Bool) → Bool
 all_bits zero f = f 0
@@ -112,10 +112,8 @@ pub last_small : entry 65535 ≤ 7
 unfolding sines rows
 last_small = leb→le _ _ tt
 
-pub quarter_apart : (m n : ℕ)
-    → m + 16318 ≤ n
-    → n ≤ m + 16450
-    → entry (m % 65536) + entry (n % 65536) ≤ widest
+pub quarter_apart :
+    (m n : ℕ) → m + 16318 ≤ n → n ≤ m + 16450 → entry (m % 65536) + entry (n % 65536) ≤ widest
 quarter_apart m n above below =
     let b = m % 65536 / 16 in
     let e = n / 16 - (m / 16 + 1019) in

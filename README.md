@@ -50,4 +50,4 @@ The check is passed when it ends with exit status 0 and `0 not` admitted.
 
 ## How the proof works
 
-The heights of a jump are always the same 12 floats, so the checker computes them. The sideways speed depends on the keys and the yaw, so it is only bounded: a player who has just landed is slower than 19080/65536 blocks per tick, and from there every tick of the next jump adds at most a known push. Added up over a whole jump, the front of the hitbox stays short of 5 blocks, and the landing speed is back under the same bound. So more jumps in the run-up do not help.
+The heights of a jump are always the same few floats, so the checker computes them. The sideways speed depends on the keys and the yaw, so it is only bounded: a player who has just landed moves at most 19080/65536 blocks per tick, and from there every tick of the next jump adds at most a known push. Added up over a whole jump, the front of the hitbox stays short of 5 blocks, and the landing speed is back under the same bound. So more jumps in the run-up do not help.

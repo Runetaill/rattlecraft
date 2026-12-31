@@ -11,7 +11,7 @@ from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 
 abbrev pub block : (x y z : ℤ) → Block
-block x y z = record { x = x; y = y; z = z; }
+block x y z = record { x = x; y = y; z = z }
 
 pub record Row : Type 0 where
   pub keys : ℕ
@@ -48,9 +48,9 @@ row keys yaw x0 y0 z0 x1 y1 z1 vx vy vz flags push = record {
 abbrev pub standing : (x0 y0 z0 x1 y1 z1 : ℕ) → Player
 standing x0 y0 z0 x1 y1 z1 = record {
   box = record {
-    X = record { lo = f64 x0; hi = f64 x1; };
-    Y = record { lo = f64 y0; hi = f64 y1; };
-    Z = record { lo = f64 z0; hi = f64 z1; };
+    X = record { lo = f64 x0; hi = f64 x1 };
+    Y = record { lo = f64 y0; hi = f64 y1 };
+    Z = record { lo = f64 z0; hi = f64 z1 };
   };
   vx = zero64;
   vy = f64 13813685773000465449;
@@ -99,7 +99,11 @@ matches p r =
     && is p.vy r.vy
     && is p.vz r.vz
     && eqb (Bits.to_bits binary32 p.push) r.push
-    && eqb (flag p.on_ground 1 + flag p.against_wall 2 + flag p.sprinting 4 + 16 * p.jump_wait
+    && eqb
+        (flag p.on_ground 1
+          + flag p.against_wall 2
+          + flag p.sprinting 4
+          + 16 * p.jump_wait
           + 256 * p.tap_time
           + 4096 * p.sprint_time)
         r.flags
@@ -107,4 +111,5 @@ matches p r =
 abbrev pub agree : Sines → World → Player → List Row → Bool
 agree table world p [] = true
 agree table world p (r ∷ rows) =
-    let next = tick table world p (input r) in cond (matches next r) (agree table world next rows) false
+    let next = tick table world p (input r) in
+    cond (matches next r) (agree table world next rows) false

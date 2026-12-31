@@ -6,7 +6,8 @@ from RattleFloats.Value use IsFinite
 use Rattlecraft.Game.Constants as C
 from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌
 from Rattlecraft.Game.Tick use Player, Way, distance, slide, stepped, straight, swept, way
-from Rattlecraft.Game.World use Box, Span, World, meets, shift, slide_X, slide_Y, slide_Z, stop, sweep, touching
+from Rattlecraft.Game.World use
+    Box, Span, World, meets, shift, slide_X, slide_Y, slide_Z, stop, sweep, touching
 from Rattlecraft.Proofs.Blocks use
     Gap, Left, Right, Solids, blocks, clear_X, clear_Z, free_Y, ground, hit_X, hit_Z, near_solid
 from Rattlecraft.Proofs.Motion use cond_all, cond_by
@@ -21,10 +22,9 @@ pub same_self : (x : Float) → IsFinite x → differ x x ≡ false
 same_self x finite = ap (λ b. std.Bool.not b) (Signs.is_true _ ((eq_iff x x finite finite).1 refl))
 
 abbrev pub way_to : (up x y z : Float) → Way
-way_to up x y z = record { up = up; x = x; y = y; z = z; }
+way_to up x y z = record { up = up; x = x; y = y; z = z }
 
-mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z : Float)
-    where
+mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z : Float) where
   abbrev pub b : Box
   b = p.box
 
@@ -33,12 +33,14 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
       → meets (shift b.Y up) ground ≡ false
       → slide near b up x z ≡ (x, z)
   slide_clear near up solids above =
-      let far = clear_X gap near (record { X = b.X; Y = shift b.Y up; Z = b.Z; }) x solids above in
-      let side = clear_Z gap near (record { X = shift b.X x; Y = shift b.Y up; Z = b.Z; }) z solids above in
-      subst (λ f. Path (Float × Float)
-          (f, slide_Z near (record { X = shift b.X f; Y = shift b.Y up; Z = b.Z; }) z) (x, z))
-        (sym far)
-        (ap {B = Float × Float} (λ s. (x, s)) side)
+      let far = clear_X gap near (record { X = b.X; Y = shift b.Y up; Z = b.Z }) x solids above in
+      let side =
+        clear_Z gap near (record { X = shift b.X x; Y = shift b.Y up; Z = b.Z }) z solids above in
+      subst
+        (λ f.
+          Path (Float × Float)
+            (f, slide_Z near (record { X = shift b.X f; Y = shift b.Y up; Z = b.Z }) z) (x, z))
+        (sym far) (ap {B = Float × Float} (λ s. (x, s)) side)
 
   abbrev pub close : List Box
   close = touching world (swept b x d z)
@@ -48,10 +50,13 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
 
   choose : Way → Way
   choose first =
-      cond ((p.on_ground || (differ d first.y && (d <? zero64)))
+      cond
+        ((p.on_ground || (differ d first.y && (d <? zero64)))
           && (differ x first.x || differ z first.z))
-        (cond (distance ((stepped world b x z).x, (stepped world b x z).z) ≤? distance (first.x, first.z)) first
-          (stepped world b x z))
+        (cond
+          (distance ((stepped world b x z).x, (stepped world b x z).z)
+            ≤? distance (first.x, first.z))
+          first (stepped world b x z))
         first
 
   pub plain_way :
@@ -68,9 +73,9 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
           (ap (λ (b : Bool). b && (d <? zero64)) (same_self d d_finite)) in
       cond_by (λ w. (w.up ≡ zero64) × (w.y ≡ d))
         ((p.on_ground || (differ d first.y && (d <? zero64)))
-          && (differ x first.x || differ z first.z)) _ first
-        (λ t. absurd (subst T still (both_left _ (differ x first.x || differ z first.z) t)))
-        (λ _. (refl, falls))
+          && (differ x first.x || differ z first.z))
+        _ first (λ t. absurd (subst T still (both_left _ (differ x first.x || differ z first.z) t)))
+        λ _. (refl, falls)
 
   pub clear_way : (e : Float)
       → IsFinite x
@@ -81,23 +86,25 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
   unfolding choose
   clear_way e x_finite z_finite falls above =
       let first : straight world b x d z ≡ way_to zero64 x e z =
-        subst (λ f. way_to zero64 (slide close b f x z).0 f (slide close b f x z).1 ≡ way_to zero64 x e z)
+        subst
+          (λ f.
+            way_to zero64 (slide close b f x z).0 f (slide close b f x z).1 ≡ way_to zero64 x e z)
           (sym falls)
-          (ap (λ (s : Float × Float). way_to zero64 s.0 e s.1) (slide_clear close e solids above)) in
+          (ap (λ (s : Float × Float). way_to zero64 s.0 e s.1)
+            (slide_clear close e solids above)) in
       let same : (differ x x || differ z z) ≡ false =
-        subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x x_finite)) (sym (same_self z z_finite))
-          refl in
+        subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x x_finite))
+          (sym (same_self z z_finite)) refl in
       subst (λ first. choose first ≡ way_to zero64 x e z) (sym first)
         (cond_by (λ w. w ≡ way_to zero64 x e z) _ _ (way_to zero64 x e z)
-          (λ t. absurd (subst T same (both_right (p.on_ground || (differ d e && (d <? zero64))) _ t)))
+          (λ t.
+            absurd (subst T same (both_right (p.on_ground || (differ d e && (d <? zero64))) _ t)))
           λ _. refl)
 
   abbrev pub Caught : Type 0
-  Caught =
-      (s : Span) × (Left s ⊎ Right gap s) × (T (blocks b.X s x) ⊎ T (meets (shift b.X x) s))
+  Caught = (s : Span) × (Left s ⊎ Right gap s) × (T (blocks b.X s x) ⊎ T (meets (shift b.X x) s))
 
-  pub step_way : (x_finite : IsFinite x)
-      → (z_finite : IsFinite z)
+  pub step_way : (x_finite : IsFinite x) (z_finite : IsFinite z)
       → slide_Y close b d ≡ d
       → stop b.Y ground C.step_height ≡ C.step_height
       → meets (shift b.Y C.step_height) ground ≡ false
@@ -108,16 +115,20 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
   step_way x_finite z_finite falls rises above lands =
       let first = straight world b x d z in
       cond_by
-        (λ w. ((w.up ≡ zero64) × (w.y ≡ d))
+        (λ w.
+          ((w.up ≡ zero64) × (w.y ≡ d))
           ⊎ ((w ≡ way_to C.step_height x (neg C.step_height) z) × Caught))
         ((p.on_ground || (differ d first.y && (d <? zero64)))
-          && (differ x first.x || differ z first.z)) _ first
+          && (differ x first.x || differ z first.z))
+        _ first
         (λ t.
           cond_all
-            (λ w. ((w.up ≡ zero64) × (w.y ≡ d))
-              ⊎ ((w ≡ way_to C.step_height x (neg C.step_height) z) × Caught)) _ first _
-            (inl (refl, falls))
-            (inr (steps, caught (both_right (p.on_ground || (differ d first.y && (d <? zero64))) _ t))))
+            (λ w.
+              ((w.up ≡ zero64) × (w.y ≡ d))
+              ⊎ ((w ≡ way_to C.step_height x (neg C.step_height) z) × Caught))
+            _ first _ (inl (refl, falls))
+            (inr (steps,
+              caught (both_right (p.on_ground || (differ d first.y && (d <? zero64))) _ t))))
         λ _. inl (refl, falls)
     where
       steps : stepped world b x z ≡ way_to C.step_height x (neg C.step_height) z
@@ -126,18 +137,18 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
           let solids = near_solid gap world (swept b x C.step_height z) gapped in
           let end : Float → Float × Float → Way = λ up best.
             way_to up best.0
-              (slide_Y near (record {
-                  X = shift b.X best.0;
-                  Y = shift b.Y up;
-                  Z = shift b.Z best.1;
-                }) (neg up))
+              (slide_Y near
+                (record { X = shift b.X best.0; Y = shift b.Y up; Z = shift b.Z best.1 }) (neg up))
               best.1 in
-          let wide_box : Box = record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z; } in
+          let wide_box : Box = record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z } in
           let wide = slide_Y near wide_box C.step_height in
           let own = slide_Y near b C.step_height in
-          let wide_is : wide ≡ C.step_height = free_Y gap near wide_box C.step_height solids rises in
+          let wide_is : wide ≡ C.step_height =
+            free_Y gap near wide_box C.step_height solids rises in
           let own_is : own ≡ C.step_height = free_Y gap near b C.step_height solids rises in
-          let clear : (up : Float) → up ≡ C.step_height → Path (Float × Float) (slide near b up x z) (x, z) =
+          let clear : (up : Float)
+              → up ≡ C.step_height
+              → Path (Float × Float) (slide near b up x z) (x, z) =
             λ up is.
               subst (λ u. Path (Float × Float) (slide near b u x z) (x, z)) (sym is)
                 (slide_clear near C.step_height solids above) in
@@ -148,24 +159,30 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
               (cond longer (slide near b wide x z) (slide near b own x z)) (x, z) =
             cond_all (λ s. Path (Float × Float) s (x, z)) longer _ _ (clear wide wide_is)
               (clear own own_is) in
-          let lands_on = free_Y gap near
-            (record { X = shift b.X x; Y = shift b.Y C.step_height; Z = shift b.Z z; }) (neg C.step_height)
-            solids lands in
+          let lands_on =
+            free_Y gap near
+              (record { X = shift b.X x; Y = shift b.Y C.step_height; Z = shift b.Z z })
+              (neg C.step_height) solids lands in
           ap₂ end up_is best_is ∙ ap (λ y. way_to C.step_height x y z) lands_on
 
-      caught : T (differ x (straight world b x d z).x || differ z (straight world b x d z).z) → Caught
+      caught :
+          T (differ x (straight world b x d z).x || differ z (straight world b x d z).z) → Caught
       caught t =
           let lifted = shift b.Y (slide_Y close b d) in
-          let far = slide_X close (record { X = b.X; Y = lifted; Z = b.Z; }) x in
-          elim (hit_X gap close (record { X = b.X; Y = lifted; Z = b.Z; }) x solids) [
+          let far = slide_X close (record { X = b.X; Y = lifted; Z = b.Z }) x in
+          elim (hit_X gap close (record { X = b.X; Y = lifted; Z = b.Z }) x solids) [
             | inr (s, side, hit) ↦ (s, side, inl hit)
-            | inl far_is ↦ elim (hit_Z gap close (record { X = shift b.X far; Y = lifted; Z = b.Z; }) z solids) [
-              | inr (s, side, over) ↦ (s, side, inr (subst (λ f. T (meets (shift b.X f) s)) far_is over))
-              | inl side_is ↦
-                absurd (subst T
-                  (subst₂ (λ (f g : Float). (differ x f || differ z g) ≡ false) (sym far_is) (sym side_is)
-                    (subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x x_finite))
-                      (sym (same_self z z_finite)) refl))
-                  t)
-            ]
+            | inl far_is ↦
+                elim (hit_Z gap close (record { X = shift b.X far; Y = lifted; Z = b.Z }) z
+                  solids) [
+                    | inr (s, side, over) ↦
+                        (s, side, inr (subst (λ f. T (meets (shift b.X f) s)) far_is over))
+                    | inl side_is ↦ absurd (
+                        subst T
+                          (subst₂ (λ (f g : Float). (differ x f || differ z g) ≡ false) (sym far_is)
+                            (sym side_is)
+                            (subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x x_finite))
+                              (sym (same_self z z_finite)) refl))
+                          t)
+                  ]
           ]

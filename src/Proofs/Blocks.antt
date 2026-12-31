@@ -4,9 +4,9 @@ from RattleFloats.Ieee use Float
 from RattleFloats.Proofs.Whole use int, of_int_exact
 from RattleFloats.Solve.Rat use atom, follows, lin
 from RattleFloats.Support.Numbers use T, leb
-from RattleSep.Proofs.Ieee.Numbers use leb→le
 from RattleFloats.Value use IsFinite, val
 from RattleIntegers.Integer use difference, magnitude, negsuc, pos, ℤ
+from RattleSep.Proofs.Ieee.Numbers use leb→le
 from Rattlecraft.Game.Java use of_ℤ, zero64, ◌<?◌, ◌≤?◌, ◌⊖◌
 from Rattlecraft.Game.World use
     Block, Box, Span, World, box_of, cell, hits, meets, slide_X, slide_Y, slide_Z, stop, touching
@@ -50,21 +50,17 @@ abbrev Low : ℤ → Type 0
 Low (pos n) = n ≡ 0
 Low (negsuc n) = Unit {0}
 
-whole_nonpos : (z : ℤ)
-    → Low z
-    → N.◌≤◌ (magnitude z) (2 ^ 53)
-    → IsFinite (of_ℤ z) × (val (of_ℤ z) ≤ 𝟘)
+whole_nonpos :
+    (z : ℤ) → Low z → N.◌≤◌ (magnitude z) (2 ^ 53) → IsFinite (of_ℤ z) × (val (of_ℤ z) ≤ 𝟘)
 whole_nonpos z low size =
-    let exact = of_int_exact z size in
-    (exact.0.0, subst (λ q. q ≤ 𝟘) (sym exact.1) (go z low))
+    let exact = of_int_exact z size in (exact.0.0, subst (λ q. q ≤ 𝟘) (sym exact.1) (go z low))
   where
     go : (z : ℤ) → Low z → int z ≤ 𝟘
     go (pos n) none = nat_mono _ _ omega
     go (negsuc n) h = lin (nat_mono 0 (suc n) omega) (reify atom) unfold follows in tt
 
 abbrev pub blocks : (a b : Span) → Float → Bool
-blocks a b d =
-    ((zero64 <? d) && ((a.hi ≤? b.lo) && ((b.lo ⊖ a.hi) <? d))) || (d <? zero64)
+blocks a b d = ((zero64 <? d) && ((a.hi ≤? b.lo) && ((b.lo ⊖ a.hi) <? d))) || (d <? zero64)
 
 either_left : (a b : Bool) → T a → T (a || b)
 either_left true b h = tt
@@ -80,15 +76,15 @@ stopped a b d =
     cond_by P ((zero64 <? d) && (a.hi ≤? b.lo)) _ _
       (λ ahead.
         cond_by P ((b.lo ⊖ a.hi) <? d) (b.lo ⊖ a.hi) d
-          (λ near.
-            inr (either_left _ (d <? zero64)
-              (both_hold (zero64 <? d) _ (both_left _ (a.hi ≤? b.lo) ahead)
+          (λ near. inr (
+            either_left _ (d <? zero64) (
+              both_hold (zero64 <? d) _ (both_left _ (a.hi ≤? b.lo) ahead)
                 (both_hold (a.hi ≤? b.lo) _ (both_right (zero64 <? d) _ ahead) near))))
           λ far. inl refl)
       λ _.
         cond_by P ((d <? zero64) && (b.hi ≤? a.lo)) _ d
-          (λ behind.
-            inr (either_right ((zero64 <? d) && ((a.hi ≤? b.lo) && ((b.lo ⊖ a.hi) <? d))) _
+          (λ behind. inr (
+            either_right ((zero64 <? d) && ((a.hi ≤? b.lo) && ((b.lo ⊖ a.hi) <? d))) _
               (both_left _ (b.hi ≤? a.lo) behind)))
           λ _. inl refl
 
@@ -96,12 +92,12 @@ mod _ (gap : ℕ) where
   sides : (x : ℤ) → Beside gap x → Left (cell x) ⊎ Right gap (cell x)
   sides (negsuc n) h =
       let fact : Low (difference 1 (suc n)) × N.◌≤◌ (magnitude (difference 1 (suc n))) (2 ^ 53) =
-        cond_by (λ (z : ℤ). Low z × N.◌≤◌ (magnitude z) (2 ^ 53))
-          (leb (suc n) 1) (pos (N.◌-◌ 1 (suc n))) (negsuc (N.◌-◌ (suc n) 2))
-          (λ t. (let low = leb→le (suc n) 1 t in omega, omega))
-          (λ t. (tt, omega only h)) in
-      inl (whole_nonpos (negsuc n) tt (omega only h), whole_nonpos (difference 1 (suc n)) fact.0 fact.1)
-  sides (pos n) (far, h) = 
+        cond_by (λ (z : ℤ). Low z × N.◌≤◌ (magnitude z) (2 ^ 53)) (leb (suc n) 1)
+          (pos (N.◌-◌ 1 (suc n))) (negsuc (N.◌-◌ (suc n) 2))
+          (λ t. (let low = leb→le (suc n) 1 t in omega, omega)) λ t. (tt, omega only h) in
+      inl (whole_nonpos (negsuc n) tt (omega only h),
+        whole_nonpos (difference 1 (suc n)) fact.0 fact.1)
+  sides (pos n) (far, h) =
       let exact = of_int_exact (pos n) (omega only h) in
       inr (exact.0.0, subst (λ q. nat gap ≤ q) (sym exact.1) (nat_mono _ _ far),
         subst (λ q. q ≤ nat edge) (sym exact.1) (nat_mono _ _ (omega only h)))
@@ -111,10 +107,9 @@ mod _ (gap : ℕ) where
 
   pub near_solid : (world : World) (a : Box) → Gap gap world → Solids gap (touching world a)
   near_solid [] a h = tt
-  near_solid (b ∷ world) a (own, rest) = 
+  near_solid (b ∷ world) a (own, rest) =
       cond_all (Solids gap) (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
-        (solid b own, near_solid world a rest)
-        (near_solid world a rest)
+        (solid b own, near_solid world a rest) (near_solid world a rest)
 
   pub free_Y : (near : List Box) (a : Box) (d : Float)
       → Solids gap near
@@ -133,20 +128,21 @@ mod _ (gap : ℕ) where
   pub fall_Y : (near : List Box) (a : Box) (d : Float)
       → Solids gap near
       → let e = stop a.Y ground d in
-      stop a.Y ground e ≡ e → (slide_Y near a d ≡ d) ⊎ ((slide_Y near a d ≡ e) × Under a)
+        stop a.Y ground e ≡ e → (slide_Y near a d ≡ d) ⊎ ((slide_Y near a d ≡ e) × Under a)
   fall_Y [] a d solids free = inl refl
   fall_Y (b ∷ near) a d ((layer, side), solids) free =
       go (fall_Y near a d solids free) (meets a.X b.X && meets a.Z b.Z) refl
     where
-      go : (slide_Y near a d ≡ d) ⊎ ((slide_Y near a d ≡ stop a.Y ground d) × Under a)
-          → (over : Bool)
-          → (meets a.X b.X && meets a.Z b.Z) ≡ over
+      go :
+          (slide_Y near a d ≡ d) ⊎ ((slide_Y near a d ≡ stop a.Y ground d) × Under a)
+          → (over : Bool) → (meets a.X b.X && meets a.Z b.Z) ≡ over
           → let r = slide_Y near a (cond over (stop a.Y b.Y d) d) in
-          (r ≡ d) ⊎ ((r ≡ stop a.Y ground d) × Under a)
+            (r ≡ d) ⊎ ((r ≡ stop a.Y ground d) × Under a)
       go rest true over =
-          inr (subst (λ s. slide_Y near a (stop a.Y s d) ≡ stop a.Y ground d) (sym layer)
-              (free_Y near a (stop a.Y ground d) solids free),
-            (b.X, side, both_left _ (meets a.Z b.Z) (subst T (sym over) tt)))
+          inr
+            (subst (λ s. slide_Y near a (stop a.Y s d) ≡ stop a.Y ground d) (sym layer)
+                (free_Y near a (stop a.Y ground d) solids free),
+              (b.X, side, both_left _ (meets a.Z b.Z) (subst T (sym over) tt)))
       go rest false over = rest
 
   pub clear_X : (near : List Box) (a : Box) (d : Float)
@@ -156,8 +152,8 @@ mod _ (gap : ℕ) where
   clear_X [] a d solids above = refl
   clear_X (b ∷ near) a d ((layer, side), solids) above =
       let here : meets a.Y b.Y ≡ false = subst (λ s. meets a.Y s ≡ false) (sym layer) above in
-      subst (λ (m : Bool). slide_X near a (cond (m && meets a.Z b.Z) (stop a.X b.X d) d) ≡ d) (sym here)
-        (clear_X near a d solids above)
+      subst (λ (m : Bool). slide_X near a (cond (m && meets a.Z b.Z) (stop a.X b.X d) d) ≡ d)
+        (sym here) (clear_X near a d solids above)
 
   pub clear_Z : (near : List Box) (a : Box) (d : Float)
       → Solids gap near
@@ -168,8 +164,7 @@ mod _ (gap : ℕ) where
       let here : meets a.Y b.Y ≡ false = subst (λ s. meets a.Y s ≡ false) (sym layer) above in
       let next : cond (meets a.X b.X && meets a.Y b.Y) (stop a.Z b.Z d) d ≡ d =
         cond_by (λ e. e ≡ d) (meets a.X b.X && meets a.Y b.Y) _ _
-          (λ t. absurd (subst T here (both_right (meets a.X b.X) (meets a.Y b.Y) t)))
-          (λ t. refl) in
+          (λ t. absurd (subst T here (both_right (meets a.X b.X) (meets a.Y b.Y) t))) λ t. refl in
       subst (λ e. slide_Z near a e ≡ d) (sym next) (clear_Z near a d solids above)
 
   pub hit_X : (near : List Box) (a : Box) (d : Float)
@@ -180,26 +175,26 @@ mod _ (gap : ℕ) where
       let here : let e = cond (meets a.Y b.Y && meets a.Z b.Z) (stop a.X b.X d) d in
           (e ≡ d) ⊎ T (blocks a.X b.X d) =
         cond_all (λ e. (e ≡ d) ⊎ T (blocks a.X b.X d)) (meets a.Y b.Y && meets a.Z b.Z) _ _
-          (stopped a.X b.X d)
-          (inl refl) in
+          (stopped a.X b.X d) (inl refl) in
       elim here [
         | inl same ↦
-          subst (λ e. (slide_X near a e ≡ d) ⊎ (s : Span) × (Left s ⊎ Right gap s) × T (blocks a.X s d))
-            (sym same)
-            (hit_X near a d solids)
+            subst
+              (λ e.
+                (slide_X near a e ≡ d) ⊎ (s : Span) × (Left s ⊎ Right gap s) × T (blocks a.X s d))
+              (sym same) (hit_X near a d solids)
         | inr hit ↦ inr (b.X, side, hit)
       ]
 
-  pub hit_Z : (near : List Box) (a : Box) (d : Float) → Solids gap near → (slide_Z near a d ≡ d) ⊎ Under a
+  pub hit_Z :
+      (near : List Box) (a : Box) (d : Float) → Solids gap near → (slide_Z near a d ≡ d) ⊎ Under a
   hit_Z [] a d solids = inl refl
   hit_Z (b ∷ near) a d ((layer, side), solids) =
       let here : let e = cond (meets a.X b.X && meets a.Y b.Y) (stop a.Z b.Z d) d in
           (e ≡ d) ⊎ T (meets a.X b.X) =
         cond_by (λ e. (e ≡ d) ⊎ T (meets a.X b.X)) (meets a.X b.X && meets a.Y b.Y) _ _
-          (λ t. inr (both_left _ (meets a.Y b.Y) t))
-          (λ t. inl refl) in
+          (λ t. inr (both_left _ (meets a.Y b.Y) t)) λ t. inl refl in
       elim here [
         | inl same ↦
-          subst (λ e. (slide_Z near a e ≡ d) ⊎ Under a) (sym same) (hit_Z near a d solids)
+            subst (λ e. (slide_Z near a e ≡ d) ⊎ Under a) (sym same) (hit_Z near a d solids)
         | inr over ↦ inr (b.X, side, over)
       ]

@@ -20,20 +20,15 @@ from std.Logic use inl
 from std.Path use refl, subst, ◌≡◌
 
 floor : World
-floor =
-    block (negsuc 5) (pos 0) (pos 0) ∷
-    block (negsuc 4) (pos 0) (pos 0) ∷
-    block (negsuc 3) (pos 0) (pos 0) ∷
-    block (negsuc 2) (pos 0) (pos 0) ∷
-    block (negsuc 1) (pos 0) (pos 0) ∷
-    block (negsuc 0) (pos 0) (pos 0) ∷
-    block (pos 4) (pos 0) (pos 0) ∷
-    block (pos 5) (pos 0) (pos 0) ∷
-    []
+floor = [ block (negsuc 5) (pos 0) (pos 0), block (negsuc 4) (pos 0) (pos 0),
+    block (negsuc 3) (pos 0) (pos 0), block (negsuc 2) (pos 0) (pos 0),
+    block (negsuc 1) (pos 0) (pos 0), block (negsuc 0) (pos 0) (pos 0),
+    block (pos 4) (pos 0) (pos 0), block (pos 5) (pos 0) (pos 0) ]
 
 start : Player
-start = standing 13829878915818061824 4607182418800017408 4596373779264831488 13822898336073515008
-  4613487458170961920 4605380979056443392
+start =
+    standing 13829878915818061824 4607182418800017408 4596373779264831488 13822898336073515008
+      4613487458170961920 4605380979056443392
 
 ahead : (jump : Bool) → Input
 ahead jump = record {
@@ -48,19 +43,17 @@ ahead jump = record {
 }
 
 keys : List Input
-keys =
-    ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead true ∷
-    ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷
-    ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ []
+keys = [ ahead false, ahead false, ahead false, ahead false, ahead false, ahead true, ahead false,
+    ahead false, ahead false, ahead false, ahead false, ahead false, ahead false, ahead false,
+    ahead false, ahead false, ahead false ]
 
 end : Player
 end = play sines floor start keys
 
 is_floor : Gap 4 floor
 unfolding floor
-is_floor =
-    ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega),
-      ((refl, (omega, omega)), ((refl, (omega, omega)), tt))))))))
+is_floor = ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega),
+    ((refl, omega), ((refl, (omega, omega)), ((refl, (omega, omega)), tt))))))))
 
 rested : Rested start
 unfolding start val
@@ -76,9 +69,8 @@ rested = record {
   head = tt;
   ordered = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
   narrow = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
-  upright =
-      (lin (//_nonneg 1 1) (reify atom) unfold follows in tt,
-        lin (//_nonneg 1 1) (reify atom) unfold follows in tt);
+  upright = (lin (//_nonneg 1 1) (reify atom) unfold follows in tt,
+      lin (//_nonneg 1 1) (reify atom) unfold follows in tt);
   near = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
   close = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
 }
@@ -89,10 +81,13 @@ four_is = refl
 
 crosses : Crossed 4 end
 unfolding end floor start ahead keys sines Rattlecraft.Game.SineTable.rows
-crosses = (refl, subst (λ q. q ≤ val end.box.X.hi) four_is ((le_iff (of_ℤ (pos 4)) end.box.X.hi tt tt).0 tt))
+crosses = (refl,
+    subst (λ q. q ≤ val end.box.X.hi) four_is ((le_iff (of_ℤ (pos 4)) end.box.X.hi tt tt).0 tt))
 
 pub four_blocks :
-    (world : World) × Gap 4 world × (p : Player) × Rested p × (inputs : List Input)
-      × N.◌≤◌ (count inputs) (2 ^ 22) × Crossed 4 (play sines world p inputs)
+    (world : World) × Gap 4 world
+    × (p : Player) × Rested p
+    × (inputs : List Input) × N.◌≤◌ (count inputs) (2 ^ 22)
+    × Crossed 4 (play sines world p inputs)
 unfolding end keys
 four_blocks = (floor, is_floor, start, rested, keys, leb→le _ _ tt, crosses)
