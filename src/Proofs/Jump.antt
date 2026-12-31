@@ -95,7 +95,7 @@ walk_pace : (landed : Bool)
 walk_pace true = leb→le _ _ tt
 walk_pace false = leb→le _ _ tt
 
-stand_most : (landed : Bool) → N.◌≤◌ (stand_at landed).0 27640 × N.◌≤◌ (stand_at landed).1 19080
+pub stand_most : (landed : Bool) → N.◌≤◌ (stand_at landed).0 27640 × N.◌≤◌ (stand_at landed).1 19080
 stand_most true = (omega, omega)
 stand_most false = (omega, omega)
 

@@ -1,0 +1,106 @@
+-- No keys and no yaws get a player of Minecraft 1.8.9 over a flat gap of 5 blocks, with any run-up.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use zero64
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Input, Player, play, tick
+from Rattlecraft.Game.World use World
+from Rattlecraft.Proofs.Blocks use Gap
+from Rattlecraft.Proofs.Body use ticks
+from Rattlecraft.Proofs.Course use one, rest, stand_at
+from Rattlecraft.Proofs.Jump use phase_tick, stand_most
+from Rattlecraft.Proofs.Motion use looser
+from Rattlecraft.Proofs.Phase use Phase, Standing
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use Within
+from Rattlecraft.Proofs.Steps use short
+from Rattlecraft.Proofs.Units use at, at_mono, known
+from reals.Rational.Rat use nat, neg, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+-- A player who stands still on the near side: the top of the blocks is at height 1, the near side
+-- ends at x = 0 and the far side starts at x = 5.
+pub record Rested (p : Player) : Type 0 where
+  pub stands : p.on_ground ≡ true
+  pub on_top : p.box.Y.lo ≡ one
+  pub still_x : p.vx ≡ zero64
+  pub still_y : p.vy ≡ rest
+  pub still_z : p.vz ≡ zero64
+  pub pushing : (p.push ≡ C.air_push) ⊎ (p.push ≡ C.air_run_push)
+  pub west : IsFinite p.box.X.lo
+  pub east : IsFinite p.box.X.hi
+  pub head : IsFinite p.box.Y.hi
+  -- no wider than 0.6 blocks and a bit, and no higher than 3 blocks
+  pub ordered : val p.box.X.lo ≤ val p.box.X.hi
+  pub narrow : val p.box.X.hi ≤ val p.box.X.lo + at 39328
+  pub upright : (val p.box.Y.lo ≤ val p.box.Y.hi) × (val p.box.Y.hi ≤ nat 4)
+  -- over the near side, and at most 8388608 blocks away from the gap
+  pub near : val p.box.X.lo ≤ 𝟘
+  pub close : neg (val p.box.X.lo) ≤ nat (2 ^ 23)
+
+-- Whether a player stands on something and reaches the far side
+abbrev pub Crossed : (gap : ℕ) → Player → Type 0
+Crossed gap p = (p.on_ground ≡ true) × (nat gap ≤ val p.box.X.hi)
+
+abbrev pub count : List Input → ℕ
+count [] = 0
+count (i ∷ inputs) = suc (count inputs)
+
+begins : (p : Player) → Rested p → Phase 0 p
+begins p r =
+    let still : (v : Float) → v ≡ zero64 → Within (at (stand_at false).1) v = λ v e.
+      subst (Within (at (stand_at false).1)) (sym e)
+        (looser zero64 (let h : N.◌≤◌ 0 15100 = omega in h) (known zero64 0 tt)) in
+    let top_is : val p.box.Y.lo ≡ 𝟙 = ap val r.on_top ∙ Signs.one_is in
+    let lo_finite : IsFinite p.box.Y.lo = subst IsFinite (sym r.on_top) tt in
+    inr (inl (false, (r.stands, r.on_top, r.still_y,
+      (r.pushing, (still p.vx r.still_x, still p.vz r.still_z),
+        (r.west, r.east, r.ordered, lin r.narrow (reify atom) unfold follows in tt,
+          lin r.close (reify atom) unfold follows in tt, lin r.near (reify atom) unfold follows in tt),
+        (lo_finite, r.head, r.upright.0, r.upright.1, lin top_is (reify atom) unfold follows in tt)))))
+
+plays : (world : World) → Gap 5 world
+    → (inputs : List Input) (n : ℕ) (p : Player)
+    → N.◌≤◌ (N.◌+◌ n (count inputs)) ticks
+    → Phase n p
+    → (k : ℕ) × N.◌≤◌ k ticks × Phase k (play sines world p inputs)
+plays world gapped [] n p few phase = (n, omega only few, phase)
+plays world gapped (i ∷ inputs) n p few phase =
+    plays world gapped inputs (N.◌+◌ n 1) (tick sines world p i) (omega only few)
+      (phase_tick world gapped n p i (omega only few) phase)
+
+both_ways : (p : Player) → p.on_ground ≡ false → ¬ (p.on_ground ≡ true)
+both_ways p airborne stood = subst T (sym stood ∙ airborne) tt
+
+stays : (k : ℕ) (p : Player) → N.◌≤◌ k ticks → Phase k p → ¬ Crossed 5 p
+stays k p few (inl fallen) (stood, far) = both_ways p fallen.0 stood
+stays k p few (inr (inr (landed, j, less, flying))) (stood, far) = both_ways p flying.0 stood
+stays k p few (inr (inl (landed, standing))) (stood, far) =
+    let (lo, hi, order, wide, back, on) = standing.3.2 in
+    let near = at_mono _ _ (stand_most landed).0 in
+    before_far (lin (wide & short k few & on & near & far) (reify atom) unfold follows in tt)
+  where
+    before_far : nat 2 < nat 5
+    before_far = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+-- The theorem. 2 ^ 22 ticks are 58 hours of play.
+pub five_blocks : (world : World)
+    → Gap 5 world
+    → (p : Player)
+    → Rested p
+    → (inputs : List Input)
+    → N.◌≤◌ (count inputs) (2 ^ 22)
+    → ¬ Crossed 5 (play sines world p inputs)
+five_blocks world gapped p rested inputs few =
+    let (k, low, phase) = plays world gapped inputs 0 p (omega only few) (begins p rested) in
+    stays k (play sines world p inputs) low phase

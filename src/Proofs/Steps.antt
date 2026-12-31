@@ -34,7 +34,7 @@ from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
 -- ---- A box that is not far on does not reach the blocks behind the gap.
 
-short : (n : ℕ) → N.◌≤◌ n ticks → width n ≤ at 41376
+pub short : (n : ℕ) → N.◌≤◌ n ticks → width n ≤ at 41376
 short n few = lin (nat_mono _ _ few) (reify atom) unfold follows in tt
 
 mod _ (n P : ℕ) (few : N.◌≤◌ n ticks) (near : N.◌≤◌ P 286200) (b : Span) (reach : Reach n P b) (s : Span)
