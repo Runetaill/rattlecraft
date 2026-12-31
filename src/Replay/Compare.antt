@@ -3,9 +3,9 @@ use RattleIeee.Bits
 from RattleIeee.Float use Float, binary32, binary64
 from RattleIntegers.Integer use ℤ
 use Rattlecraft.Game.Constants as C
-from Rattlecraft.Game.Java use f32, f64, zero64
+from Rattlecraft.Game.Java use f32, f64, zero64, ◌⊕◌, ◌⊖◌, ◌⊗◌
 from Rattlecraft.Game.Tick use Input, Player, Sines, tick
-from Rattlecraft.Game.World use Block, World
+from Rattlecraft.Game.World use Block, Span, World
 from native.Bool use eqb
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
@@ -113,3 +113,66 @@ agree table world p [] = true
 agree table world p (r ∷ rows) =
     let next = tick table world p (input r) in
     cond (matches next r) (agree table world next rows) false
+
+pub record Seen : Type 0 where
+  pub keys : ℕ
+  pub yaw : ℕ
+  pub x : ℕ
+  pub y : ℕ
+  pub z : ℕ
+  pub vx : ℕ
+  pub vy : ℕ
+  pub vz : ℕ
+  pub flags : ℕ
+
+abbrev pub seen : (keys yaw x y z vx vy vz flags : ℕ) → Seen
+seen keys yaw x y z vx vy vz flags = record {
+  keys = keys;
+  yaw = yaw;
+  x = x;
+  y = y;
+  z = z;
+  vx = vx;
+  vy = vy;
+  vz = vz;
+  flags = flags;
+}
+
+abbrev pub around : ℕ → Span
+around x = record { lo = f64 x ⊖ C.half_width; hi = f64 x ⊕ C.half_width }
+
+abbrev pub starts : (x y z vx vy vz : ℕ) (on_ground sprinting : Bool) → Player
+starts x y z vx vy vz on_ground sprinting = record {
+  box = record { X = around x; Y = record { lo = f64 y; hi = f64 y ⊕ C.height }; Z = around z };
+  vx = f64 vx;
+  vy = f64 vy;
+  vz = f64 vz;
+  on_ground = on_ground;
+  against_wall = false;
+  sprinting = sprinting;
+  push = cond sprinting C.air_run_push C.air_push;
+  jump_wait = 0;
+  sneaked = false;
+  went = false;
+  tap_time = 0;
+  sprint_time = 0;
+}
+
+abbrev pub middle : Span → Float
+middle s = (s.lo ⊕ s.hi) ⊗ f64 4602678819172646912
+
+abbrev pub looks : Player → Seen → Bool
+looks p s =
+    is (middle p.box.X) s.x
+    && is p.box.Y.lo s.y
+    && is (middle p.box.Z) s.z
+    && is p.vx s.vx
+    && is p.vy s.vy
+    && is p.vz s.vz
+    && eqb (flag p.on_ground 1 + flag p.against_wall 2 + flag p.sprinting 4) s.flags
+
+abbrev pub follows : Sines → World → Player → List Seen → Bool
+follows table world p [] = true
+follows table world p (s ∷ rows) =
+    let next = tick table world p (input (row s.keys s.yaw 0 0 0 0 0 0 0 0 0 0 0)) in
+    cond (looks next s) (follows table world next rows) false

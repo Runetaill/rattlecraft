@@ -18,7 +18,12 @@ Proofs about Minecraft 1.8.9 parkour that a machine has checked, written for [Ra
 
 ## What you have to trust
 
-- **The model of the game.** [src/Game/Tick.antt](src/Game/Tick.antt) is written by hand. It is compared bit for bit with the movement model of [ParkourCalculatorMod](https://github.com/Runetaill/ParkourCalculatorMod) on random floors, keys and yaws; four of these comparisons are in [src/Replay](src/Replay) and run with every check. It is not compared with recordings of the game itself.
+- **The model of the game.** [src/Game/Tick.antt](src/Game/Tick.antt) is written by hand. It is compared bit for bit with the movement model of [ParkourCalculatorMod](https://github.com/Runetaill/ParkourCalculatorMod) on random floors, keys and yaws; four of these comparisons are in [src/Replay](src/Replay) and run with every check.
+- **How close that model is to the game.** The tick also replays 80 recordings from the 1.8.9 client, 3,834 ticks, and every position, speed, ground, wall and sprint flag is the same to the last bit. The recordings are the test captures of ParkourCalculatorMod: the game's own `EntityPlayer` moves in them, the keys and the sprint rules come from the mod. What they do not show:
+  - The captures hold no blocks. Floors, walls and ceilings are rebuilt from where the player stood or was stopped, so the recordings test the movement on these blocks, not which blocks were there.
+  - None of these ticks has the player sneaking. That part is only compared with the mod's model.
+  - Ticks with potions, teleports, ladders, slabs, trapdoors or unloaded chunks are outside the model. A recording ends before the first one, and a capture with fewer than eight ticks before it is left out.
+  - In five captures the last digit of x or z differs from some tick on. The mod versions that made them built the hitbox anew from the position when they resumed a simulation, the game does not. With such rebuilds put in, the model gives every recorded digit to the end. Four of these recordings end before the first difference, the fifth is left out because it differs after three ticks.
 - **The sine table.** [src/Game/SineTable.antt](src/Game/SineTable.antt) holds the 65,536 values that Java computes for the game.
 - **Sneaking at an edge.** The game pulls a sneaking player back in a loop without a limit. The model stops after 1,000 rounds of 0.05 blocks.
 - **The checker**: AnTT, with its built-in arithmetic on whole numbers. No axioms are added here.
@@ -39,14 +44,15 @@ The check is passed when it ends with exit status 0 and `0 not` admitted.
 | Path | Content |
 | --- | --- |
 | `src/Game` | the movement tick: keys, sprint, jump, collisions, step up, sneaking |
-| `src/Replay` | recorded ticks of the mod's model that the tick has to match |
+| `src/Replay/Big0` to `Big3` | ticks of the mod's model that the tick has to match |
+| `src/Replay/Game0` to `Game3` | ticks recorded in the 1.8.9 client that the tick has to match |
 | `src/Proofs/Units`, `Sizes`, `Signs` | bounds that rounding never passes, in steps of 1/65536 block |
 | `src/Proofs/Table`, `Turn`, `Push` | the most that keys, yaw and a sprint jump add to the speed |
 | `src/Proofs/Blocks`, `Ways` | how one level of blocks stops a move, with the step up at an edge |
 | `src/Proofs/Body` | how far and how wide a hitbox gets |
 | `src/Proofs/Course` | the exact heights of a jump, and the farthest and fastest a player can be in each tick |
 | `src/Proofs/Phase`, `Steps`, `Falling`, `Jump` | a player always stands on the near side, is at one tick of a jump, or has fallen; every tick keeps it that way |
-| `tools` | writes the sine table and the recorded ticks from the mod's Java classes, and finds the 4 block jump |
+| `tools` | writes the sine table and the ticks of the mod's model from its Java classes, finds the 4 block jump, and turns the mod's captures into replays (`captures.py`, the captures and their last ticks are listed in `captures.txt`) |
 
 ## How the proof works
 
