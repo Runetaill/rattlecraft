@@ -66,12 +66,12 @@ free_stop y d top free above =
     go false true false h v t = absurd t
     go false false w h v t = absurd v
 
--- A tick in the air
+-- A tick in the air, from height y with the motion d
+abbrev pub flight : (y d : Float) → Bool
+flight y d = (frees y d && not ((y ⊕ d) <? one)) && (fits_in d 65536 && (fits_in y 262144 && (zero64 <? y)))
+
 abbrev pub flies : ℕ → Bool
-flies k =
-    let y = (arc k).0 in
-    let d = settle (arc k).1 in
-    (frees y d && not ((y ⊕ d) <? one)) && (fits_in d 65536 && (zero64 <? y))
+flies k = flight (arc k).0 (settle (arc k).1)
 
 -- ---- How far, and how fast
 

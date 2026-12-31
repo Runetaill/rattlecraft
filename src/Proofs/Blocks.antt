@@ -42,7 +42,7 @@ abbrev pub Left : Span → Type 0
 Left s = (IsFinite s.lo × (val s.lo ≤ 𝟘)) × (IsFinite s.hi × (val s.hi ≤ 𝟘))
 
 abbrev pub Right : ℕ → Span → Type 0
-Right gap s = IsFinite s.lo × (nat gap ≤ val s.lo)
+Right gap s = IsFinite s.lo × (nat gap ≤ val s.lo) × (val s.lo ≤ nat edge)
 
 abbrev pub Solid : ℕ → Box → Type 0
 Solid gap b = (b.Y ≡ ground) × (Left b.X ⊎ Right gap b.X)
@@ -109,7 +109,8 @@ mod _ (gap : ℕ) where
       inl (whole_nonpos (negsuc n) tt (omega only h), whole_nonpos (difference 1 (suc n)) fact.0 fact.1)
   sides (pos n) (far, h) = 
       let exact = of_int_exact (pos n) (omega only h) in
-      inr (exact.0.0, subst (λ q. nat gap ≤ q) (sym exact.1) (nat_mono _ _ far))
+      inr (exact.0.0, subst (λ q. nat gap ≤ q) (sym exact.1) (nat_mono _ _ far),
+        subst (λ q. q ≤ nat edge) (sym exact.1) (nat_mono _ _ (omega only h)))
 
   pub solid : (b : Block) → (b.y ≡ pos 0) × Beside gap b.x → Solid gap (box_of b)
   solid b (layer, h) = (subst (λ y. cell y ≡ ground) (sym layer) refl, sides b.x h)

@@ -1,0 +1,214 @@
+-- What holds of a player before every tick, by the phase of the jump they are in, and what a tick
+-- does to it whatever the phase.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌×ᶠ◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use
+    Input, Motion, Player, Sprint, Way, after, aim, drag, friction, jumps, kept, motion, settle
+from Rattlecraft.Game.World use Span, World, shift
+from Rattlecraft.Proofs.Body use Reach, Tall, reach_shift, sum_under, tall_shift, ticks
+from Rattlecraft.Proofs.Course use arc, course, fallen_speed, height_after, one, rest, slowed, stand_at
+from Rattlecraft.Proofs.Motion use
+    Pushes, Sideways, Slow, cond_all, has_jumped, looser, not_jumped, stay_within, steered_within
+from Rattlecraft.Proofs.Push use
+    air_push, boost, every_key, ground_push, in_air, in_air_running, keys_fit, on_foot, running
+from Rattlecraft.Proofs.Sizes use Within, mul_within, up_to
+from Rattlecraft.Proofs.Units use at, at-add, at_cap, at_held, at_low, at_mono, known, nat_of_at
+from Rattlecraft.Proofs.Ways use way_to
+from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌*◌, ◌≤◌
+from reals.Rational.RatLaws use nat-mul, nat_mono, ≤_trans
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- ---- The phases
+
+abbrev pub Pushing : Player → Type 0
+Pushing p = (p.push ≡ C.air_push) ⊎ (p.push ≡ C.air_run_push)
+
+-- More than the height that n ticks can reach
+abbrev pub tallest : ℕ → ℕ
+tallest n = N.◌+◌ 4 (N.◌*◌ 8 n)
+
+-- After n ticks, with a bound on the place and one on the speed
+abbrev pub Common : ℕ → ℕ × ℕ → Player → Type 0
+Common n (far, speed) p =
+    Pushing p × Slow speed p × Reach n far p.box.X × Tall (tallest n) p.box.Y
+
+abbrev pub Flying : ℕ → Bool → ℕ → Player → Type 0
+Flying n landed k p =
+    (p.on_ground ≡ false) × (p.box.Y.lo ≡ (arc k).0) × (p.vy ≡ (arc k).1)
+      × Common n (course landed k) p
+
+abbrev pub Standing : ℕ → Bool → Player → Type 0
+Standing n landed p =
+    (p.on_ground ≡ true) × (p.box.Y.lo ≡ one) × (p.vy ≡ rest) × Common n (stand_at landed) p
+
+-- Below the top of the layer
+abbrev pub Fallen : ℕ → Player → Type 0
+Fallen n p =
+    (p.on_ground ≡ false) × Tall (tallest n) p.box.Y × (val p.box.Y.lo ≤ at 65000)
+      × Within (nat 4) p.vy × (val p.vy ≤ 𝟘)
+
+abbrev pub Phase : ℕ → Player → Type 0
+Phase n p =
+    Fallen n p ⊎ (((landed : Bool) × Standing n landed p)
+      ⊎ ((landed : Bool) × (k : ℕ) × N.◌<◌ k 11 × Flying n landed k p))
+
+-- ---- The motion that the keys lead to
+
+mod _ (p : Player) (i : Input) (sprints : Bool) (V : ℕ) (slow : Slow V p) where
+  air_pushes : Pushing p → p.on_ground ≡ false → Pushes air_push p sprints
+  air_pushes pushing airborne =
+      let fits : Float → Type 0 = λ grip. T (every_key (keys_fit air_push grip)) in
+      let own : fits p.push = elim pushing [
+          | inl e ↦ subst fits (sym e) in_air
+          | inr e ↦ subst fits (sym e) in_air_running
+        ] in
+      subst
+        (λ (g : Bool). fits (cond g (cond sprints C.run_speed C.walk_speed ×ᶠ C.ground_grip) p.push))
+        (sym airborne) own
+
+  ground_pushes : p.on_ground ≡ true → Pushes ground_push p sprints
+  ground_pushes grounded =
+      let fits : Float → Type 0 = λ grip. T (every_key (keys_fit ground_push grip)) in
+      subst
+        (λ (g : Bool). fits (cond g (cond sprints C.run_speed C.walk_speed ×ᶠ C.ground_grip) p.push))
+        (sym grounded) (cond_all (λ v. fits (v ×ᶠ C.ground_grip)) sprints _ _ running on_foot)
+
+  no_jump : p.on_ground ≡ false → jumps p i ≡ false
+  no_jump airborne = go i.jump p.on_ground _ airborne
+    where
+      go : (a b c : Bool) → b ≡ false → (a && (b && c)) ≡ false
+      go a b c e = subst (λ (b : Bool). (a && (b && c)) ≡ false) (sym e) (flat a)
+        where
+          flat : (a : Bool) → (a && false) ≡ false
+          flat true = refl
+          flat false = refl
+
+  pub air_motion : Pushing p
+      → p.on_ground ≡ false
+      → N.◌≤◌ V 40000
+      → let m = motion sines p i sprints in
+      Sideways (N.◌+◌ V air_push) m × (m.y ≡ settle p.vy)
+  air_motion pushing airborne low =
+      let (still, falls) = not_jumped p i sprints V (no_jump airborne) slow in
+      let (steered, same) = steered_within p i sprints _ V air_push (N.◌+◌ V air_push)
+        (air_pushes pushing airborne) omega omega omega still in
+      (steered, same ∙ falls)
+
+  pub walk_motion : p.on_ground ≡ true
+      → jumps p i ≡ false
+      → N.◌≤◌ V 40000
+      → let m = motion sines p i sprints in
+      Sideways (N.◌+◌ V ground_push) m × (m.y ≡ settle p.vy)
+  walk_motion grounded stays low =
+      let (still, falls) = not_jumped p i sprints V stays slow in
+      let (steered, same) = steered_within p i sprints _ V ground_push (N.◌+◌ V ground_push)
+        (ground_pushes grounded) omega omega omega still in
+      (steered, same ∙ falls)
+
+  pub leap_motion : p.on_ground ≡ true
+      → jumps p i ≡ true
+      → N.◌≤◌ V 40000
+      → let m = motion sines p i sprints in
+      Sideways (N.◌+◌ (N.◌+◌ V boost) ground_push) m × (m.y ≡ C.jump_speed)
+  leap_motion grounded leaps low =
+      let (still, rises) = has_jumped p i sprints V (N.◌+◌ V boost) leaps omega omega slow in
+      let (steered, same) = steered_within p i sprints _ (N.◌+◌ V boost) ground_push
+        (N.◌+◌ (N.◌+◌ V boost) ground_push) (ground_pushes grounded) omega omega omega still in
+      (steered, same ∙ rises)
+
+pub aim_within : (world : World) (p : Player) (i : Input) (m : Motion) (M : ℕ)
+    → N.◌≤◌ 3277 M
+    → N.◌≤◌ M (2 ^ 24)
+    → Sideways M m
+    → let to = aim world p i m in Within (at M) to.0 × Within (at M) to.1
+aim_within world p i m M low top (X, Z) =
+    cond_all (λ (to : Float × Float). Within (at M) to.0 × Within (at M) to.1) (p.on_ground && i.sneak)
+      _ (m.x, m.z)
+      (stay_within world p.box m.x m.z M low top X Z)
+      (X, Z)
+
+-- ---- What a tick leaves
+
+slowed_enough : (M D c : ℕ) → N.◌≤◌ (slowed M D) c → at M * at D ≤ at c
+slowed_enough M D c low =
+    let whole : N.◌≤◌ (N.◌*◌ M D) (N.◌*◌ c 65536) =
+      let product = N.◌*◌ M D in
+      let left : N.◌≤◌ (N.◌/◌ (N.◌+◌ product 65535) 65536) c = low in
+      omega only left in
+    lin
+      (nat_mono _ _ whole & nat-mul M D & nat-mul c 65536 & nat_of_at c
+        & multiple (at M * nat 65536) (nat_of_at D)
+        & multiple (nat D) (nat_of_at M))
+      (reify atom) unfold follows in tt
+
+slows : (M D c : ℕ) (wanted got v d : Float)
+    → N.◌≤◌ (slowed M D) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Within (at M) v
+    → Within (at D) d
+    → Within (at c) (kept wanted got v ⊗ d)
+slows M D c wanted got v d low top V D_size =
+    let own : Within (at M) (kept wanted got v) =
+      cond_all (Within (at M)) (differ wanted got) zero64 v (looser zero64 omega (known zero64 0 tt)) V in
+    mul_within binary64 _ _ (at c) (at_cap binary64 c top) own D_size (slowed_enough M D c low)
+
+-- A move of a box that starts at most P units on ends at most P + M on.
+pub further : (n P M : ℕ) (s : Span) (x : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ (N.◌+◌ P M) (2 ^ 24)
+    → N.◌≤◌ M 65536
+    → Within (at M) x
+    → Reach n P s
+    → val (s.lo ⊕ x) ≤ at (N.◌+◌ P M)
+further n P M s x soon top small (X, size) (lo, hi, order, wide, back, on) =
+    let (up, down) = up_to (val x) (at M) size in
+    let one_most = at_low M small in
+    let sum = at-add P M in
+    let most = at_mono _ _ top in
+    let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
+    sum_under s.lo x lo X (lin (on & up & sum & most) (reify atom) unfold follows in tt)
+      (lin (back & down & one_most & start) (reify atom) unfold follows in tt)
+      (at (N.◌+◌ P M)) (at_held binary64 _ top)
+      (lin (on & up & sum) (reify atom) unfold follows in tt)
+
+pub height_step : (n : ℕ) (s : Span) (up y : Float)
+    → N.◌<◌ n ticks
+    → Within (nat 4) up
+    → Within (nat 4) y
+    → Tall (tallest n) s
+    → Tall (tallest (N.◌+◌ n 1)) (shift (shift s up) y)
+height_step n s up y soon Up Y tall =
+    let once = tall_shift (tallest n) s up omega Up tall in
+    let twice = tall_shift (N.◌+◌ (tallest n) 4) (shift s up) y omega Y once in
+    subst (λ (k : ℕ). Tall k (shift (shift s up) y)) omega twice
+
+pub carry : (n P V M D Q c : ℕ) (p : Player) (i : Input) (s : Sprint) (m : Motion) (x z up y : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P (2 ^ 24)
+    → N.◌≤◌ M 65536
+    → N.◌≤◌ (slowed M D) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Within (at D) (drag p)
+    → Sideways M m
+    → Within (at M) x
+    → Within (nat 4) up
+    → Within (nat 4) y
+    → val (p.box.X.lo ⊕ x) ≤ at Q
+    → Common n (P, V) p
+    → Common (N.◌+◌ n 1) (Q, c) (after p i s m x z (way_to up x y z))
+carry n P V M D Q c p i s m x z up y soon near small low top D_size (MX, MZ) X Up Y far (pushing, slow, reach, tall) =
+    (cond_all (λ v. (v ≡ C.air_push) ⊎ (v ≡ C.air_run_push)) s.on _ _ (inr refl) (inl refl),
+      (slows M D c x x m.x (drag p) low top MX D_size, slows M D c z z m.z (drag p) low top MZ D_size),
+      reach_shift n P Q p.box.X x soon near
+        (X.0, ≤_trans _ _ _ X.1 (at_low M small)) far reach,
+      height_step n p.box.Y up y soon Up Y tall)

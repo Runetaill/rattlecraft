@@ -27,7 +27,7 @@ abbrev pub way_to : (up x y z : Float) → Way
 way_to up x y z = record { up = up; x = x; y = y; z = z; }
 
 mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z : Float)
-    (x_finite : IsFinite x) (z_finite : IsFinite z) where
+    where
   abbrev pub b : Box
   b = p.box
 
@@ -59,25 +59,6 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
           (stepped world b x z))
         first
 
-  -- A player who ends above the layer gets as far sideways as they want.
-  pub clear_way : (e : Float)
-      → slide_Y close b d ≡ e
-      → meets (shift b.Y e) ground ≡ false
-      → way world p x d z ≡ way_to zero64 x e z
-  unfolding choose
-  clear_way e falls above =
-      let first : straight world b x d z ≡ way_to zero64 x e z =
-        subst (λ f. way_to zero64 (slide close b f x z).0 f (slide close b f x z).1 ≡ way_to zero64 x e z)
-          (sym falls)
-          (ap (λ (s : Float × Float). way_to zero64 s.0 e s.1) (slide_clear close e solids above)) in
-      let same : (differ x x || differ z z) ≡ false =
-        subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x x_finite)) (sym (same_self z z_finite))
-          refl in
-      subst (λ first. choose first ≡ way_to zero64 x e z) (sym first)
-        (cond_by (λ w. w ≡ way_to zero64 x e z) _ _ (way_to zero64 x e z)
-          (λ t. absurd (subst T same (both_right (p.on_ground || (differ d e && (d <? zero64))) _ t)))
-          λ _. refl)
-
   -- Without a step a player who is not stopped falls or rises as far as they want.
   pub plain_way :
       p.on_ground ≡ false
@@ -97,21 +78,43 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
         (λ t. absurd (subst T still (both_left _ (differ x first.x || differ z first.z) t)))
         (λ _. (refl, falls))
 
+  -- A player who ends above the layer gets as far sideways as they want.
+  pub clear_way : (e : Float)
+      → IsFinite x
+      → IsFinite z
+      → slide_Y close b d ≡ e
+      → meets (shift b.Y e) ground ≡ false
+      → way world p x d z ≡ way_to zero64 x e z
+  unfolding choose
+  clear_way e x_finite z_finite falls above =
+      let first : straight world b x d z ≡ way_to zero64 x e z =
+        subst (λ f. way_to zero64 (slide close b f x z).0 f (slide close b f x z).1 ≡ way_to zero64 x e z)
+          (sym falls)
+          (ap (λ (s : Float × Float). way_to zero64 s.0 e s.1) (slide_clear close e solids above)) in
+      let same : (differ x x || differ z z) ≡ false =
+        subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x x_finite)) (sym (same_self z z_finite))
+          refl in
+      subst (λ first. choose first ≡ way_to zero64 x e z) (sym first)
+        (cond_by (λ w. w ≡ way_to zero64 x e z) _ _ (way_to zero64 x e z)
+          (λ t. absurd (subst T same (both_right (p.on_ground || (differ d e && (d <? zero64))) _ t)))
+          λ _. refl)
+
   -- What a player runs into beside them
   abbrev pub Caught : Type 0
   Caught =
       (s : Span) × (Left s ⊎ Right gap s) × (T (blocks b.X s x) ⊎ T (meets (shift b.X x) s))
 
   -- On the ground, with nothing below, the player falls, or steps back up beside what they ran into.
-  pub step_way :
-      slide_Y close b d ≡ d
+  pub step_way : (x_finite : IsFinite x)
+      → (z_finite : IsFinite z)
+      → slide_Y close b d ≡ d
       → stop b.Y ground C.step_height ≡ C.step_height
       → meets (shift b.Y C.step_height) ground ≡ false
       → stop (shift b.Y C.step_height) ground (neg C.step_height) ≡ neg C.step_height
       → (((way world p x d z).up ≡ zero64) × ((way world p x d z).y ≡ d))
         ⊎ ((way world p x d z ≡ way_to C.step_height x (neg C.step_height) z) × Caught)
   unfolding choose
-  step_way falls rises above lands =
+  step_way x_finite z_finite falls rises above lands =
       let first = straight world b x d z in
       cond_by
         (λ w. ((w.up ≡ zero64) × (w.y ≡ d))

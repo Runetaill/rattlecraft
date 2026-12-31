@@ -1,0 +1,143 @@
+-- One tick over a layer with a gap of 5 blocks takes every phase of a jump to a phase again.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64, neg
+from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, sub_val
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Input, Motion, Player, Sprint, Way, after, aim, drag, jumps, motion, settle, sprint_after, tick, way
+from Rattlecraft.Game.World use Span, World, meets, shift, slide_Y, stop
+from Rattlecraft.Proofs.Blocks use Gap, Left, Right, Under, blocks, fall_Y, free_Y, ground
+from Rattlecraft.Proofs.Body use Reach, Tall, sum_in_range, sum_under, ticks, width
+from Rattlecraft.Proofs.Course use
+    arc, course, fallen_speed, flies, flight, frees, slowed, free_stop, height_after, in_flight, last_fall, last_height, last_lands, last_stop, on_course, one, rest, stand_at
+from Rattlecraft.Proofs.Motion use Sideways, cond_all, looser
+from Rattlecraft.Proofs.Phase use
+    Common, Fallen, Flying, Phase, Pushing, Standing, aim_within, air_motion, carry, further, height_step, leap_motion, walk_motion
+from Rattlecraft.Proofs.Push use air_push, boost, ground_push
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use Within, up_to
+from Rattlecraft.Proofs.Table use both_left, both_right
+from Rattlecraft.Proofs.Units use at, at-add, at_mono, fits_in, known
+from Rattlecraft.Proofs.Ways use clear_way, close, plain_way, same_self, solids, step_way, way_to
+from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono, ≤_trans
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- A box that is not far on does not reach the blocks behind the gap.
+
+short : (n : ℕ) → N.◌≤◌ n ticks → width n ≤ at 41376
+short n few = lin (nat_mono _ _ few) (reify atom) unfold follows in tt
+
+mod _ (n P : ℕ) (few : N.◌≤◌ n ticks) (near : N.◌≤◌ P 286200) (b : Span) (reach : Reach n P b) (s : Span)
+    where
+  before : val b.hi ≤ at 327576
+  before =
+      lin (short n few & reach.3 & reach.5 & at_mono _ _ near) (reify atom) unfold follows in tt
+
+  pub not_right : Right 5 s → ¬ T (meets b s)
+  not_right (lo, far, most) over =
+      let passed = (lt_iff s.lo b.hi lo reach.1).0 (both_right (b.lo <? s.hi) _ over) in
+      passed (lin (before & far) (reify atom) unfold follows in tt)
+
+  pub is_left : (Left s ⊎ Right 5 s) → T (meets b s) → val b.lo ≤ 𝟘
+  is_left (inr right) over = absurd (not_right right over)
+  is_left (inl ((lo, _), (hi, low))) over =
+      let under = (lt_iff b.lo s.hi reach.0 hi).0 (both_left _ (s.lo <? b.hi) over) in
+      lin (under & low) (reify atom) unfold follows in tt
+
+-- ---- What one move leads to
+
+four : (x : Float) → Within (at 262144) x → Within (nat 4) x
+four x (finite, h) = (finite, lin h (reify atom) unfold follows in tt)
+
+no_drop : (y : Float) → IsFinite y → (differ y y && (y <? zero64)) ≡ false
+no_drop y finite = ap (λ (b : Bool). b && (y <? zero64)) (same_self y finite)
+
+falsified : (b : Bool) → T (not b) → b ≡ false
+falsified true h = absurd h
+falsified false h = refl
+
+stand_top : (landed : Bool) → N.◌≤◌ (stand_at landed).1 (2 ^ 24)
+stand_top true = omega
+stand_top false = omega
+
+mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player) (i : Input)
+    (s : Sprint) (m : Motion) (x z : Float) (P V M D : ℕ) (near : N.◌≤◌ P 286200) (small : N.◌≤◌ M 65536)
+    (common : Common n (P, V) p) (side : Sideways M m) (X : Within (at M) x) (Z : Within (at M) z)
+    (dragged : Within (at D) (drag p)) (y d : Float) (lo_is : p.box.Y.lo ≡ y) (y_is : m.y ≡ d) where
+  -- Up or down through the air
+  pub glide : (Q c : ℕ)
+      → T (flight y d)
+      → N.◌≤◌ (slowed M D) c
+      → N.◌≤◌ c (2 ^ 24)
+      → val (p.box.X.lo ⊕ x) ≤ at Q
+      → let next = after p i s m x z (way world p x m.y z) in
+      (next.on_ground ≡ false) × (next.box.Y.lo ≡ height_after y zero64 d) × (next.vy ≡ fallen_speed d)
+        × Common (N.◌+◌ n 1) (Q, c) next
+  glide Q c free low top far =
+      let moves = both_left (frees y d && not ((y ⊕ d) <? one)) _ free in
+      let sizes = both_right (frees y d && not ((y ⊕ d) <? one)) _ free in
+      let size : Within (at 65536) d = known d 65536 (both_left (fits_in d 65536) _ sizes) in
+      let rest = both_right (fits_in d 65536) _ sizes in
+      let Y_size = known y 262144 (both_left (fits_in y 262144) _ rest) in
+      let positive : 𝟘 < val y = Signs.positive y Y_size.0 (both_right (fits_in y 262144) _ rest) in
+      let tall = common.3 in
+      let hi_above : 𝟘 < val p.box.Y.hi = λ below.
+        positive (lin (tall.2 & below & ap val lo_is) (reify atom) unfold follows in tt) in
+      let hi = p.box.Y.hi in
+      let free_way : stop p.box.Y ground m.y ≡ m.y =
+        subst (λ e. stop p.box.Y ground e ≡ e) (sym y_is)
+          (subst (λ v. stop (record { lo = v; hi = hi; }) ground d ≡ d) (sym lo_is)
+            (free_stop y d hi (both_left (frees y d) _ moves)
+              (Signs.not_low hi tall.1 hi_above))) in
+      let falls : slide_Y (close 5 world gapped p x m.y z) p.box m.y ≡ m.y =
+        free_Y 5 _ p.box m.y (solids 5 world gapped p x m.y z) free_way in
+      let up_there : ((y ⊕ d) <? one) ≡ false = falsified _ (both_right (frees y d) _ moves) in
+      let above : meets (shift p.box.Y m.y) ground ≡ false =
+        subst (λ e. meets (shift p.box.Y e) ground ≡ false) (sym y_is)
+          (subst (λ v. ((v ⊕ d) <? one) && (ground.lo <? (hi ⊕ d)) ≡ false) (sym lo_is)
+            (ap (λ (b : Bool). b && (ground.lo <? (hi ⊕ d))) up_there)) in
+      let goes : way world p x m.y z ≡ way_to zero64 x m.y z =
+        clear_way 5 world gapped p x m.y z m.y X.0 Z.0 falls above in
+      let finite : IsFinite m.y = subst IsFinite (sym y_is) size.0 in
+      let next : Way → Player = λ w. after p i s m x z w in
+      subst
+        (λ w. ((next w).on_ground ≡ false) × ((next w).box.Y.lo ≡ height_after y zero64 d)
+          × ((next w).vy ≡ fallen_speed d) × Common (N.◌+◌ n 1) (Q, c) (next w))
+        (sym goes)
+        (no_drop m.y finite,
+          subst (λ v. (v ⊕ zero64) ⊕ m.y ≡ height_after y zero64 d) (sym lo_is)
+            (ap (λ v. (y ⊕ zero64) ⊕ v) y_is),
+          subst (λ (b : Bool). (cond b zero64 m.y ⊖ C.gravity) ⊗ C.fall_drag ≡ fallen_speed d)
+            (sym (same_self m.y finite))
+            (ap fallen_speed y_is),
+          carry n P V M D Q c p i s m x z zero64 m.y soon (omega only near) small low top dragged side X
+            (four _ (known zero64 262144 tt))
+            (four _ (subst (Within (at 262144)) (sym y_is) (looser d omega size)))
+            far common)
+
+  -- Onto the layer, or back onto it by a step
+  pub grounded : (landed : Bool) (up e : Float)
+      → (y ⊕ up) ⊕ e ≡ one
+      → (differ d e && (d <? zero64)) ≡ true
+      → Within (nat 4) up
+      → Within (nat 4) e
+      → N.◌≤◌ (slowed M D) (stand_at landed).1
+      → val (p.box.X.lo ⊕ x) ≤ at (stand_at landed).0
+      → Standing (N.◌+◌ n 1) landed (after p i s m x z (way_to up x e z))
+  grounded landed up e height hits Up E low far =
+      (subst (λ v. (differ v e && (v <? zero64)) ≡ true) (sym y_is) hits,
+        subst (λ v. (v ⊕ up) ⊕ e ≡ one) (sym lo_is) height,
+        subst (λ v. (cond (differ v e) zero64 v ⊖ C.gravity) ⊗ C.fall_drag ≡ rest) (sym y_is)
+          (subst (λ (b : Bool). (cond b zero64 d ⊖ C.gravity) ⊗ C.fall_drag ≡ rest)
+            (sym (Signs.is_true _ (both_left (differ d e) _ (subst T (sym hits) tt)))) refl),
+        carry n P V M D _ _ p i s m x z up e soon (omega only near) small low (stand_top landed) dragged side X Up E far common)
