@@ -1,0 +1,179 @@
+-- Where a player's box can be after n ticks. The game moves both ends of the box and rounds each on
+-- its own, so the box can grow by a little in every tick.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64, low, prec
+from RattleFloats.Proofs.FloatOps use InRange, add_val
+from RattleFloats.Proofs.Fractions use //_same
+from RattleFloats.Proofs.Held use Held, Held-neg, Held-of_Multiple
+from RattleFloats.Proofs.Rounding use fl-neg, fl_error, fl_mono
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use pow_pos
+from RattleFloats.Value use IsFinite, fl, largest, step, underflow_error, unit_error, val
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+from Rattlecraft.Game.Java use ◌⊕◌
+from Rattlecraft.Game.World use Span, shift
+from Rattlecraft.Proofs.Sizes use Within, up_to
+from Rattlecraft.Proofs.Units use at, at_held, at_mono
+from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, nat-add, nat-mul, nat_mono, ℚ_algebra
+from reals.Solver.Order use abs-≤, abs_of_nonneg, neg-≤-abs, ≤-abs
+from std.Path use subst, subst₂, sym, ◌≡◌
+
+-- ---- Whole numbers are held, and big ones are in range.
+
+one_step : step binary64 (low binary64) ≡ 𝟙
+one_step = //_same _ _ _ _ (pow_pos (low binary64)) omega omega
+
+pub nat_held : (n : ℕ) → N.◌≤◌ n (2 ^ 53) → Held binary64 (nat n)
+nat_held n h =
+    Held-of_Multiple binary64 (low binary64) (nat n)
+      (n, 0, lin (multiple (nat n) one_step) (reify atom) unfold follows in tt)
+      (rw (abs_of_nonneg ℚ_algebra _ (nat_mono 0 n omega), one_step)
+        (lin (nat_mono _ _ h) (reify atom) unfold follows in tt))
+
+huge : nat (2 ^ 60) ≤ largest binary64
+huge = nat_mono _ _ (leb→le _ _ tt)
+
+pub sum_in_range : (q : ℚ) → q ≤ nat (2 ^ 60) → neg q ≤ nat (2 ^ 60) → InRange binary64 q
+sum_in_range q over under =
+    (lin (under & huge) (reify atom) unfold follows in tt,
+      lin (over & huge) (reify atom) unfold follows in tt)
+
+-- ---- Sums that keep a bound
+
+mod _ (x y : Float) (X : IsFinite x) (Y : IsFinite y) (over : val x + val y ≤ nat (2 ^ 60))
+    (under : neg (val x + val y) ≤ nat (2 ^ 60)) where
+  value : IsFinite (x ⊕ y) × (val (x ⊕ y) ≡ fl binary64 (val x + val y))
+  value = add_val binary64 x y X Y (sum_in_range _ over under)
+
+  pub sum_finite : IsFinite (x ⊕ y)
+  sum_finite = value.0
+
+  pub sum_under : (c : ℚ) → Held binary64 c → val x + val y ≤ c → val (x ⊕ y) ≤ c
+  sum_under c held h = subst₂ ◌≤◌ (sym value.1) held (fl_mono binary64 _ _ h)
+
+  pub sum_over : (c : ℚ) → Held binary64 c → c ≤ val x + val y → c ≤ val (x ⊕ y)
+  sum_over c held h = subst₂ ◌≤◌ held (sym value.1) (fl_mono binary64 _ _ h)
+
+pub sum_mono : (x y d : Float)
+    → (X : IsFinite x)
+    → (Y : IsFinite y)
+    → (D : IsFinite d)
+    → val y + val d ≤ nat (2 ^ 60)
+    → neg (val x + val d) ≤ nat (2 ^ 60)
+    → val x ≤ val y
+    → val (x ⊕ d) ≤ val (y ⊕ d)
+sum_mono x y d X Y D over under h =
+    let x_value = value x d X D (lin (over & h) (reify atom) unfold follows in tt) under in
+    let y_value = value y d Y D over (lin (under & h) (reify atom) unfold follows in tt) in
+    subst₂ ◌≤◌ (sym x_value.1) (sym y_value.1)
+      (fl_mono binary64 _ _ (lin h (reify atom) unfold follows in tt))
+
+-- ---- Up and down
+
+-- A span that is no further than k from 0
+abbrev pub Tall : ℕ → Span → Type 0
+Tall k s =
+    IsFinite s.lo × IsFinite s.hi × (val s.lo ≤ val s.hi) × (val s.hi ≤ nat k) × (neg (val s.lo) ≤ nat k)
+
+pub tall_shift : (k : ℕ) (s : Span) (d : Float)
+    → N.◌≤◌ (N.◌+◌ k 4) (2 ^ 53)
+    → Within (nat 4) d
+    → Tall k s
+    → Tall (N.◌+◌ k 4) (shift s d)
+tall_shift k s d room (D, size) (lo, hi, order, top, bottom) =
+    let (up, down) = up_to (val d) (nat 4) size in
+    let more = nat-add k 4 in
+    let limit = nat_mono _ _ room in
+    let held = nat_held (N.◌+◌ k 4) room in
+    let lo_over : val s.lo + val d ≤ nat (2 ^ 60) =
+      lin (order & top & up & more & limit) (reify atom) unfold follows in tt in
+    let lo_under : neg (val s.lo + val d) ≤ nat (2 ^ 60) =
+      lin (bottom & down & more & limit) (reify atom) unfold follows in tt in
+    let hi_over : val s.hi + val d ≤ nat (2 ^ 60) =
+      lin (top & up & more & limit) (reify atom) unfold follows in tt in
+    let hi_under : neg (val s.hi + val d) ≤ nat (2 ^ 60) =
+      lin (order & bottom & down & more & limit) (reify atom) unfold follows in tt in
+    let least = sum_over s.lo d lo D lo_over lo_under (neg (nat (N.◌+◌ k 4)))
+      (Held-neg binary64 _ held)
+      (lin (bottom & down & more) (reify atom) unfold follows in tt) in
+    (sum_finite s.lo d lo D lo_over lo_under,
+      sum_finite s.hi d hi D hi_over hi_under,
+      sum_mono s.lo s.hi d lo hi D hi_over lo_under order,
+      sum_under s.hi d hi D hi_over hi_under (nat (N.◌+◌ k 4)) held
+        (lin (top & up & more) (reify atom) unfold follows in tt),
+      lin least (reify atom) unfold follows in tt)
+
+-- ---- Sideways
+
+abbrev pub ticks : ℕ
+ticks = 2 ^ 22
+
+-- How much wider a box can get in one tick
+abbrev pub drift : ℚ
+drift = 1 // (2 ^ 27)
+
+abbrev pub width : ℕ → ℚ
+width n = at 39328 + nat n * drift
+
+-- After n ticks the low end is at most P units on.
+abbrev pub Reach : ℕ → ℕ → Span → Type 0
+Reach n P s =
+    IsFinite s.lo × IsFinite s.hi × (val s.lo ≤ val s.hi) × (val s.hi ≤ val s.lo + width n)
+      × (neg (val s.lo) ≤ nat (N.◌+◌ (2 ^ 23) n)) × (val s.lo ≤ at P)
+
+-- What rounding changes in a sum of at most 2 ^ 24
+slips : (q : ℚ)
+    → q ≤ nat (2 ^ 24)
+    → neg q ≤ nat (2 ^ 24)
+    → (fl binary64 q ≤ q + 1 // (2 ^ 28)) × (q ≤ fl binary64 q + 1 // (2 ^ 28))
+slips q over under =
+    let off = fl_error binary64 q in
+    let scaled = (//_nonneg 1 (2 ^ 53)) ✕ abs-≤ ℚ_algebra q _ over under in
+    (lin (off.0 & scaled) (reify atom) unfold follows in tt,
+      lin (off.1 & scaled) (reify atom) unfold follows in tt)
+
+pub reach_shift : (n P Q : ℕ) (s : Span) (d : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P (2 ^ 24)
+    → Within 𝟙 d
+    → val (s.lo ⊕ d) ≤ at Q
+    → Reach n P s
+    → Reach (N.◌+◌ n 1) Q (shift s d)
+reach_shift n P Q s d soon near (D, size) far (lo, hi, order, wide, back, on) =
+    let (up, down) = up_to (val d) 𝟙 size in
+    let few : nat n ≤ nat ticks - 𝟙 =
+      lin (nat_mono _ _ (let h : N.◌≤◌ (N.◌+◌ n 1) ticks = omega in h) & nat-add n 1) (reify atom)
+        unfold follows in tt in
+    let some = nat_mono 0 n omega in
+    let start = nat-add (2 ^ 23) n in
+    let later = nat-add (2 ^ 23) (N.◌+◌ n 1) in
+    let next = nat-add n 1 in
+    let close = at_mono _ _ near in
+    let lo_most : val s.lo + val d ≤ nat (2 ^ 24) =
+      lin (on & close & up) (reify atom) unfold follows in tt in
+    let lo_least : neg (val s.lo + val d) ≤ nat (2 ^ 24) =
+      lin (back & start & few & down) (reify atom) unfold follows in tt in
+    let hi_most : val s.hi + val d ≤ nat (2 ^ 24) =
+      lin (on & close & up & wide & few) (reify atom) unfold follows in tt in
+    let hi_least : neg (val s.hi + val d) ≤ nat (2 ^ 24) =
+      lin (order & lo_least) (reify atom) unfold follows in tt in
+    let lo_over : val s.lo + val d ≤ nat (2 ^ 60) = lin lo_most (reify atom) unfold follows in tt in
+    let lo_under : neg (val s.lo + val d) ≤ nat (2 ^ 60) =
+      lin lo_least (reify atom) unfold follows in tt in
+    let hi_over : val s.hi + val d ≤ nat (2 ^ 60) = lin hi_most (reify atom) unfold follows in tt in
+    let hi_under : neg (val s.hi + val d) ≤ nat (2 ^ 60) =
+      lin hi_least (reify atom) unfold follows in tt in
+    let least = sum_over s.lo d lo D lo_over lo_under (neg (nat (N.◌+◌ (2 ^ 23) (N.◌+◌ n 1))))
+      (Held-neg binary64 _ (nat_held _ omega))
+      (lin (back & start & later & next & down) (reify atom) unfold follows in tt) in
+    let lo_off = slips _ lo_most lo_least in
+    let hi_off = slips _ hi_most hi_least in
+    let lo_is = value s.lo d lo D lo_over lo_under in
+    let hi_is = value s.hi d hi D hi_over hi_under in
+    (lo_is.0, hi_is.0, sum_mono s.lo s.hi d lo hi D hi_over lo_under order,
+      lin (lo_is.1 & hi_is.1 & lo_off.1 & hi_off.0 & wide & next) (reify atom) unfold follows in tt,
+      lin least (reify atom) unfold follows in tt,
+      far)
