@@ -1,0 +1,57 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from Rattlecraft.FiveBlocks use Crossed, Rested, begins, both_ways, count
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Input, Player, play, tick
+from Rattlecraft.Game.World use World
+from Rattlecraft.Proofs.Body use ticks
+from Rattlecraft.Proofs.Drop use Drop
+from Rattlecraft.Proofs.Edge use Gone, Near, edge_tick
+from Rattlecraft.Proofs.Jump use stand_most
+from Rattlecraft.Proofs.Phase use Phase
+from Rattlecraft.Proofs.Steps use short
+from Rattlecraft.Proofs.Units use at_mono
+from reals.Rational.Rat use nat, ◌<◌
+from reals.Rational.RatLaws use nat_mono
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+
+starts : (p : Player) → Rested p → Near 0 p ⊎ Gone 0 p
+starts p rested = go (begins p rested)
+  where
+    go : Phase 0 p → Near 0 p ⊎ Gone 0 p
+    go (inr near) = inl near
+    go (inl fallen) = absurd (both_ways p fallen.0 rested.stands)
+
+plays : (world : World)
+    → Drop 6 world
+    → (inputs : List Input) (n : ℕ) (p : Player) → N.◌≤◌ (N.◌+◌ n (count inputs)) ticks
+    → Near n p ⊎ Gone n p
+    → (k : ℕ) × N.◌≤◌ k ticks
+      × (Near k (play sines world p inputs) ⊎ Gone k (play sines world p inputs))
+plays world dropped [] n p few phase = (n, omega only few, phase)
+plays world dropped (i ∷ inputs) n p few phase =
+    plays world dropped inputs (N.◌+◌ n 1) (tick sines world p i) (omega only few)
+      (edge_tick world dropped n (omega only few) p i phase)
+
+stays : (k : ℕ) (p : Player) → N.◌≤◌ k ticks → Near k p ⊎ Gone k p → ¬ Crossed 6 p
+stays k p few (inr (inr (fallen, deep))) (stood, far) = both_ways p fallen.0 stood
+stays k p few (inr (inl (s, j, checked, sinking))) (stood, far) = both_ways p sinking.0 stood
+stays k p few (inl (inr (landed, j, less, flying))) (stood, far) = both_ways p flying.0 stood
+stays k p few (inl (inl (landed, standing))) (stood, far) =
+    let (lo, hi, order, wide, back, on) = standing.3.2 in
+    let near = at_mono _ _ (stand_most landed).0 in
+    before_far (lin (wide & short k few & on & near & far) (reify atom) unfold follows in tt)
+  where
+    before_far : nat 2 < nat 6
+    before_far = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+pub six_down : (world : World)
+    → Drop 6 world
+    → (p : Player) → Rested p
+    → (inputs : List Input) → N.◌≤◌ (count inputs) (2 ^ 22)
+    → ¬ Crossed 6 (play sines world p inputs)
+six_down world dropped p rested inputs few =
+    let (k, low, phase) = plays world dropped inputs 0 p (omega only few) (starts p rested) in
+    stays k (play sines world p inputs) low phase

@@ -49,7 +49,7 @@ abbrev pub count : List Input → ℕ
 count [] = 0
 count (i ∷ inputs) = suc (count inputs)
 
-begins : (p : Player) → Rested p → Phase 0 p
+pub begins : (p : Player) → Rested p → Phase 0 p
 begins p r =
     let still : (v : Float) → v ≡ zero64 → Within (at (stand_at false).1) v = λ v e.
       subst (Within (at (stand_at false).1)) (sym e)
@@ -75,7 +75,7 @@ plays world gapped (i ∷ inputs) n p few phase =
     plays world gapped inputs (N.◌+◌ n 1) (tick sines world p i) (omega only few)
       (phase_tick world gapped n p i (omega only few) phase)
 
-both_ways : (p : Player) → p.on_ground ≡ false → ¬ (p.on_ground ≡ true)
+pub both_ways : (p : Player) → p.on_ground ≡ false → ¬ (p.on_ground ≡ true)
 both_ways p airborne stood = subst T (sym stood ∙ airborne) tt
 
 stays : (k : ℕ) (p : Player) → N.◌≤◌ k ticks → Phase k p → ¬ Crossed 5 p

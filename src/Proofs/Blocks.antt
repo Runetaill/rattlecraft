@@ -88,6 +88,12 @@ stopped a b d =
               (both_left _ (b.hi ≤? a.lo) behind)))
           λ _. inl refl
 
+pub far_side : (gap n : ℕ) → N.◌≤◌ gap n → N.◌<◌ n edge → Right gap (cell (pos n))
+far_side gap n far h =
+    let exact = of_int_exact (pos n) (omega only h) in
+    (exact.0.0, subst (λ q. nat gap ≤ q) (sym exact.1) (nat_mono _ _ far),
+      subst (λ q. q ≤ nat edge) (sym exact.1) (nat_mono _ _ (omega only h)))
+
 mod _ (gap : ℕ) where
   sides : (x : ℤ) → Beside gap x → Left (cell x) ⊎ Right gap (cell x)
   sides (negsuc n) h =
@@ -97,10 +103,7 @@ mod _ (gap : ℕ) where
           (λ t. (let low = leb→le (suc n) 1 t in omega, omega)) λ t. (tt, omega only h) in
       inl (whole_nonpos (negsuc n) tt (omega only h),
         whole_nonpos (difference 1 (suc n)) fact.0 fact.1)
-  sides (pos n) (far, h) =
-      let exact = of_int_exact (pos n) (omega only h) in
-      inr (exact.0.0, subst (λ q. nat gap ≤ q) (sym exact.1) (nat_mono _ _ far),
-        subst (λ q. q ≤ nat edge) (sym exact.1) (nat_mono _ _ (omega only h)))
+  sides (pos n) (far, h) = inr (far_side gap n far h)
 
   pub solid : (b : Block) → (b.y ≡ pos 0) × Beside gap b.x → Solid gap (box_of b)
   solid b (layer, h) = (subst (λ y. cell y ≡ ground) (sym layer) refl, sides b.x h)

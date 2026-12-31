@@ -1,0 +1,370 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, sub_val
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Proofs.Whole use int, of_int_exact
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T, leb
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use difference, magnitude, negsuc, pos, ℤ
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, max0, of_ℤ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌
+from Rattlecraft.Game.Tick use Player, Way, distance, slide, stepped, straight, swept, way
+from Rattlecraft.Game.World use
+    Block, Box, Span, World, box_of, cell, hits, meets, shift, slide_X, slide_Y, stop, sweep,
+    touching
+from Rattlecraft.Proofs.Blocks use Beside, Gap, far_side, ground
+from Rattlecraft.Proofs.Body use sum_in_range
+from Rattlecraft.Proofs.Drop use Before, Behind, Drop, Lower, Upper
+from Rattlecraft.Proofs.Motion use cond_all, cond_by
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use Within, up_to
+from Rattlecraft.Proofs.Table use both_left, both_right
+from Rattlecraft.Proofs.Units use at, at_held
+from reals.Rational.Rat use nat, neg, 𝟘, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono, ℚ_algebra, ≤_trans
+from reals.Solver.Order use abs-≤
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+abbrev is_before : ℤ → Bool
+is_before (negsuc n) = true
+is_before (pos n) = false
+
+abbrev pub upper : World → World
+upper [] = []
+upper (b ∷ world) = cond (is_before b.x) (b ∷ upper world) (upper world)
+
+own_side : (gap : ℕ) (x y : ℤ)
+    → ((y ≡ pos 0) × Before x) ⊎ ((y ≡ negsuc 0) × Behind gap x)
+    → T (is_before x)
+    → (y ≡ pos 0) × Beside 5 x
+own_side gap (negsuc n) y (inl (layer, h)) t = (layer, h)
+own_side gap (negsuc n) y (inr (layer, h)) t = absurd h
+own_side gap (pos n) y side t = absurd t
+
+pub upper_gapped : (gap : ℕ) (world : World) → Drop gap world → Gap 5 (upper world)
+upper_gapped gap [] h = tt
+upper_gapped gap (b ∷ world) (own, rest) =
+    cond_by (Gap 5) (is_before b.x) _ _
+      (λ t. (own_side gap b.x b.y own t, upper_gapped gap world rest))
+      λ _. upper_gapped gap world rest
+
+missed : (gap : ℕ) (x y : ℤ) (s : Span)
+    → ((y ≡ pos 0) × Before x) ⊎ ((y ≡ negsuc 0) × Behind gap x)
+    → IsFinite s.hi
+    → val s.hi ≤ nat gap
+    → ¬ T (is_before x)
+    → meets s (cell x) ≡ false
+missed gap (negsuc n) y s side finite short t = absurd (t tt)
+missed gap (pos n) y s (inl (layer, h)) finite short t = absurd h
+missed gap (pos n) y s (inr (layer, (far, h))) finite short t =
+    let (lo, beyond, most) = far_side gap n far h in
+    Signs.is_false _ λ over.
+      (lt_iff (cell (pos n)).lo s.hi lo finite).0 (both_right (s.lo <? (cell (pos n)).hi) _ over)
+        (≤_trans _ _ _ short beyond)
+
+pub same_near : (gap : ℕ) (world : World) (a : Box)
+    → Drop gap world
+    → IsFinite a.X.hi
+    → val a.X.hi ≤ nat gap
+    → touching world a ≡ touching (upper world) a
+same_near gap [] a h finite short = refl
+same_near gap (b ∷ world) a (own, rest) finite short =
+    let more = same_near gap world a rest finite short in
+    cond_by (λ w. touching (b ∷ world) a ≡ touching w a) (is_before b.x) _ _
+      (λ _. ap (λ near. cond (hits a (box_of b)) (box_of b ∷ near) near) more)
+      λ t.
+        subst
+          (λ (m : Bool).
+            cond (m && (meets a.Y (cell b.y) && meets a.Z (cell b.z))) (box_of b ∷ touching world a)
+              (touching world a)
+            ≡ touching (upper world) a)
+          (sym (missed gap b.x b.y a.X own finite short t)) more
+
+way_on : (near lifted : List Box) → Player → (x y z : Float) → Way
+way_on near lifted p x y z =
+    let b = p.box in
+    let fall = slide_Y near b y in
+    let first : Way =
+      let s = slide near b fall x z in record { up = zero64; x = s.0; y = fall; z = s.1 } in
+    cond
+      ((p.on_ground || (differ y first.y && (y <? zero64)))
+        && (differ x first.x || differ z first.z))
+      (let second : Way =
+          let wide =
+            slide_Y lifted (record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z }) C.step_height in
+          let own = slide_Y lifted b C.step_height in
+          let one = slide lifted b wide x z in
+          let two = slide lifted b own x z in
+          let longer = distance two <? distance one in
+          let up = cond longer wide own in
+          let best = cond longer one two in
+          let over : Box = record {
+            X = shift b.X best.0;
+            Y = shift b.Y up;
+            Z = shift b.Z best.1;
+          } in
+          record {
+            up = up;
+            x = best.0;
+            y = slide_Y lifted over (RattleFloats.Ieee.neg up);
+            z = best.1;
+          } in
+        cond (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second)
+      first
+
+way_is : (world : World) (p : Player) (x y z : Float)
+    → way world p x y z
+      ≡ way_on
+          (touching world (swept p.box x y z))
+          (touching world (swept p.box x C.step_height z))
+          p x y z
+unfolding way_on
+way_is world p x y z = refl
+
+pub same_way : (gap : ℕ) (world : World) (p : Player) (x y z : Float)
+    → Drop gap world
+    → IsFinite (p.box.X.hi ⊕ max0 x)
+    → val (p.box.X.hi ⊕ max0 x) ≤ nat gap
+    → way world p x y z ≡ way (upper world) p x y z
+same_way gap world p x y z h finite short =
+    way_is world p x y z
+    ∙ ap₂ (λ near lifted. way_on near lifted p x y z)
+        (same_near gap world (swept p.box x y z) h finite short)
+        (same_near gap world (swept p.box x C.step_height z) h finite short)
+    ∙ sym (way_is (upper world) p x y z)
+
+abbrev pub Held_in : Float → Type 0
+Held_in v = IsFinite v × (val v ≤ nat (2 ^ 25)) × (neg (val v) ≤ nat (2 ^ 25))
+
+abbrev Kept : Box → Type 0
+Kept b = Held_in b.X.lo × Held_in b.X.hi
+
+abbrev All : (Box → Type 0) → List Box → Type 0
+All P [] = Unit {0}
+All P (b ∷ near) = P b × All P near
+
+all_near : (P : Box → Type 0) (gap : ℕ) (world : World) (a : Box)
+    → ((b : Block) → Upper b ⊎ Lower gap b → P (box_of b))
+    → Drop gap world
+    → All P (touching world a)
+all_near P gap [] a each h = tt
+all_near P gap (b ∷ world) a each (own, rest) =
+    let more = all_near P gap world a each rest in
+    cond_all (All P) (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
+      (each b own, more) more
+
+whole_held : (z : ℤ) → N.◌≤◌ (magnitude z) (2 ^ 25) → Held_in (of_ℤ z)
+whole_held z size =
+    let exact = of_int_exact z (omega only size) in
+    let (most, least) = go z size in
+    subst (λ q. IsFinite (of_ℤ z) × (q ≤ nat (2 ^ 25)) × (neg q ≤ nat (2 ^ 25))) (sym exact.1)
+      (exact.0.0, most, least)
+  where
+    go : (z : ℤ)
+        → N.◌≤◌ (magnitude z) (2 ^ 25)
+        → (int z ≤ nat (2 ^ 25)) × (neg (int z) ≤ nat (2 ^ 25))
+    go (pos n) h =
+        let low = nat_mono 0 n omega in
+        let top = nat_mono n (2 ^ 25) h in
+        (lin top (reify atom) unfold follows in tt,
+          lin (low & nat_mono 0 (2 ^ 25) omega) (reify atom) unfold follows in tt)
+    go (negsuc n) h =
+        let low = nat_mono 0 (suc n) omega in
+        let top = nat_mono (suc n) (2 ^ 25) h in
+        (lin (low & nat_mono 0 (2 ^ 25) omega) (reify atom) unfold follows in tt,
+          lin top (reify atom) unfold follows in tt)
+
+cell_kept : (gap : ℕ) (x : ℤ) → Before x ⊎ Behind gap x → Held_in (cell x).lo × Held_in (cell x).hi
+cell_kept gap (negsuc n) (inl h) =
+    let fact : N.◌≤◌ (magnitude (difference 1 (suc n))) (2 ^ 25) =
+      cond_by (λ (z : ℤ). N.◌≤◌ (magnitude z) (2 ^ 25)) (leb (suc n) 1) (pos (N.◌-◌ 1 (suc n)))
+        (negsuc (N.◌-◌ (suc n) 2)) (λ t. omega) λ t. omega only h in
+    (whole_held (negsuc n) (omega only h), whole_held (difference 1 (suc n)) fact)
+cell_kept gap (negsuc n) (inr h) = absurd h
+cell_kept gap (pos n) (inl h) = absurd h
+cell_kept gap (pos n) (inr (far, h)) =
+    (whole_held (pos n) (omega only h), whole_held (pos (N.◌+◌ n 1)) (omega only h))
+
+each_kept : (gap : ℕ) (b : Block) → Upper b ⊎ Lower gap b → Kept (box_of b)
+each_kept gap b (inl (layer, h)) = cell_kept gap b.x (inl h)
+each_kept gap b (inr (layer, h)) = cell_kept gap b.x (inr h)
+
+mod _ (M : ℕ) where
+  stop_within : (a b : Span) (d : Float)
+      → Held_in a.lo
+      → Held_in a.hi
+      → Held_in b.lo
+      → Held_in b.hi
+      → Within (at M) d
+      → Within (at M) (stop a b d)
+  stop_within a b d (lo, lo_most, lo_least) (hi, hi_most, hi_least) (near, near_most, near_least)
+        (far, far_most, far_least) D =
+      let (up, down) = up_to (val d) (at M) D.1 in
+      let zero_held = at_held binary64 0 omega in
+      cond_by (Within (at M)) ((zero64 <? d) && (a.hi ≤? b.lo)) _ _
+        (λ ahead.
+          cond_by (Within (at M)) ((b.lo ⊖ a.hi) <? d) (b.lo ⊖ a.hi) d
+            (λ short.
+              let apart = (le_iff a.hi b.lo hi near).0 (both_right (zero64 <? d) _ ahead) in
+              let gone = sub_val binary64 b.lo a.hi near hi (
+                sum_in_range _
+                  (lin (near_most & hi_least & nat_mono 0 1 omega) (reify atom)
+                    unfold follows in tt)
+                  (lin (near_least & hi_most & nat_mono 0 1 omega) (reify atom)
+                    unfold follows in tt)) in
+              let least =
+                subst₂ ◌≤◌ zero_held (sym gone.1)
+                  (fl_mono binary64 (at 0) _ (lin apart (reify atom) unfold follows in tt)) in
+              let most = (lt_iff (b.lo ⊖ a.hi) d gone.0 D.0).0 short in
+              (gone.0,
+                abs-≤ ℚ_algebra _ _ (lin (most & up) (reify atom) unfold follows in tt)
+                  (lin (least & most & up) (reify atom) unfold follows in tt)))
+            λ _. D)
+        λ _.
+          cond_by (Within (at M)) ((d <? zero64) && (b.hi ≤? a.lo)) _ d
+            (λ behind.
+              cond_by (Within (at M)) (d <? (b.hi ⊖ a.lo)) (b.hi ⊖ a.lo) d
+                (λ short.
+                  let apart = (le_iff b.hi a.lo far lo).0 (both_right (d <? zero64) _ behind) in
+                  let gone = sub_val binary64 b.hi a.lo far lo (
+                    sum_in_range _
+                      (lin (far_most & lo_least & nat_mono 0 1 omega) (reify atom)
+                        unfold follows in tt)
+                      (lin (far_least & lo_most & nat_mono 0 1 omega) (reify atom)
+                        unfold follows in tt)) in
+                  let most =
+                    subst₂ ◌≤◌ (sym gone.1) zero_held
+                      (fl_mono binary64 _ (at 0) (lin apart (reify atom) unfold follows in tt)) in
+                  let least = (lt_iff d (b.hi ⊖ a.lo) D.0 gone.0).0 short in
+                  (gone.0,
+                    abs-≤ ℚ_algebra _ _
+                      (lin (most & least & down) (reify atom) unfold follows in tt)
+                      (lin (least & down) (reify atom) unfold follows in tt)))
+                λ _. D)
+            λ _. D
+
+  slide_within : (near : List Box) (a : Box) (d : Float)
+      → All Kept near
+      → Held_in a.X.lo
+      → Held_in a.X.hi
+      → Within (at M) d
+      → Within (at M) (slide_X near a d)
+  slide_within [] a d kept lo hi D = D
+  slide_within (b ∷ near) a d ((b_lo, b_hi), kept) lo hi D = slide_within near a _ kept lo hi (
+      cond_all (Within (at M)) (meets a.Y b.Y && meets a.Z b.Z) _ d
+        (stop_within a.X b.X d lo hi b_lo b_hi D) D)
+
+  pub way_within : (gap : ℕ) (world : World) (p : Player) (x y z : Float)
+      → Drop gap world
+      → Held_in p.box.X.lo
+      → Held_in p.box.X.hi
+      → Within (at M) x
+      → Within (at M) (way world p x y z).x
+  way_within gap world p x y z h lo hi X =
+      let kept : (a : Box) → All Kept (touching world a) =
+        λ a. all_near Kept gap world a (each_kept gap) h in
+      let own : (near : List Box)
+          → All Kept near
+          → (up : Float) → Within (at M) (slide near p.box up x z).0 =
+        λ near all up.
+          slide_within near (record { X = p.box.X; Y = shift p.box.Y up; Z = p.box.Z }) x all lo hi
+            X in
+      let b = p.box in
+      let near = touching world (swept b x y z) in
+      let lifted = touching world (swept b x C.step_height z) in
+      let first = straight world b x y z in
+      let second = stepped world b x z in
+      let first_in : Within (at M) first.x = own near (kept (swept b x y z)) (slide_Y near b y) in
+      let wide =
+        slide_Y lifted (record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z }) C.step_height in
+      let level = slide_Y lifted b C.step_height in
+      let one = slide lifted b wide x z in
+      let two = slide lifted b level x z in
+      let second_in : Within (at M) second.x =
+        cond_all (λ (s : Float × Float). Within (at M) s.0) (distance two <? distance one) one two
+          (own lifted (kept (swept b x C.step_height z)) wide)
+          (own lifted (kept (swept b x C.step_height z)) level) in
+      cond_all (λ (w : Way). Within (at M) w.x)
+        ((p.on_ground || (differ y first.y && (y <? zero64)))
+          && (differ x first.x || differ z first.z))
+        (cond (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second) first
+        (cond_all (λ (w : Way). Within (at M) w.x)
+          (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second first_in
+          second_in)
+        first_in
+
+abbrev pub Clear : ℕ → Span → Span → Type 0
+Clear gap X Y = (IsFinite X.hi × (val X.hi ≤ nat gap)) ⊎ (val Y.lo < 𝟘)
+
+lower_top : (cell (negsuc 0)).hi ≡ zero64
+lower_top = refl
+
+passes : (s t : Span) (d : Float) → IsFinite d → val d ≤ 𝟘 → (t.hi ≤? s.lo) ≡ false → stop s t d ≡ d
+passes s t d D down below =
+    cond_by (λ e. e ≡ d) ((zero64 <? d) && (s.hi ≤? t.lo)) _ _
+      (λ h. absurd (Signs.positive d D (both_left (zero64 <? d) _ h) down))
+      λ _.
+        cond_by (λ e. e ≡ d) ((d <? zero64) && (t.hi ≤? s.lo)) _ d
+          (λ h. absurd (subst T below (both_right (d <? zero64) _ h))) λ _. refl
+
+abbrev Free : Box → Float → Box → Type 0
+Free b d c = cond (meets b.X c.X && meets b.Z c.Z) (stop b.Y c.Y d) d ≡ d
+
+pub sinks_through : (gap : ℕ) (world : World) (b a : Box) (d : Float)
+    → Drop gap world
+    → IsFinite b.Y.lo
+    → val b.Y.lo ≤ at 65000
+    → IsFinite d
+    → val d ≤ 𝟘
+    → Clear gap b.X b.Y
+    → slide_Y (touching world a) b d ≡ d
+sinks_through gap world b a d h lo low D down clear =
+    go (touching world a) (all_near (Free b d) gap world a each h)
+  where
+    under_one : (one : Float) → val one ≡ nat 1 → IsFinite one → (one ≤? b.Y.lo) ≡ false
+    under_one one is finite = Signs.is_false _ λ t.
+        not_over
+          (lin ((le_iff one b.Y.lo finite lo).0 t & is & low) (reify atom) unfold follows in tt)
+      where
+        not_over : at 65000 < at 65536
+        not_over = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+    beside : (x y z : ℤ)
+        → (y ≡ negsuc 0)
+        → Behind gap x
+        → cond (meets b.X (cell x) && meets b.Z (cell z)) (stop b.Y (cell y) d) d ≡ d
+    beside x y z layer h = elim clear [
+      | inl (finite, short) ↦
+          subst (λ (m : Bool). cond (m && meets b.Z (cell z)) (stop b.Y (cell y) d) d ≡ d)
+            (sym (missed gap x y b.X (inr (layer, h)) finite short (not_before x h))) refl
+      | inr deep ↦
+          cond_all (λ e. e ≡ d) (meets b.X (cell x) && meets b.Z (cell z)) _ d
+            (passes b.Y (cell y) d D down (
+              subst (λ y. ((cell y).hi ≤? b.Y.lo) ≡ false) (sym layer)
+                (Signs.is_false _ λ t. deep (
+                  lin ((le_iff zero64 b.Y.lo tt lo).0 t & Signs.zero_is) (reify atom)
+                    unfold follows in tt))))
+            refl
+    ]
+      where
+        not_before : (x : ℤ) → Behind gap x → ¬ T (is_before x)
+        not_before (negsuc n) h t = h
+        not_before (pos n) h t = t
+
+    each : (c : Block) → Upper c ⊎ Lower gap c → Free b d (box_of c)
+    each c (inl (layer, h)) =
+        cond_all (λ e. e ≡ d) (meets b.X (cell c.x) && meets b.Z (cell c.z)) _ d
+          (passes b.Y (cell c.y) d D down (
+            subst (λ y. ((cell y).hi ≤? b.Y.lo) ≡ false) (sym layer)
+              (under_one ground.hi (Signs.one_is ∙ refl) tt)))
+          refl
+    each c (inr (layer, h)) = beside c.x c.y c.z layer h
+
+    go : (near : List Box) → All (Free b d) near → slide_Y near b d ≡ d
+    go [] free = refl
+    go (c ∷ near) (own, free) = subst (λ e. slide_Y near b e ≡ d) (sym own) (go near free)

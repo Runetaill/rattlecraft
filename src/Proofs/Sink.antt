@@ -1,0 +1,300 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Proofs.FloatOps use le_iff
+from RattleFloats.Proofs.Held use Held, Held-neg
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T, leb
+from RattleFloats.Value use IsFinite, val
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, f64, max0, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use
+    Input, Motion, Player, Sprint, Way, after, aim, drag, motion, settle, sprint_after, swept, tick,
+    way
+from Rattlecraft.Game.World use Span, World
+from Rattlecraft.Proofs.Beyond use Held_in, sinks_through, way_within
+from Rattlecraft.Proofs.Body use
+    Reach, Tall, nat_held, reach_shift, sum_finite, sum_under, tall_shift, ticks
+from Rattlecraft.Proofs.Course use air_units, fallen_speed, slowed
+from Rattlecraft.Proofs.Drop use Drop
+from Rattlecraft.Proofs.Falling use fallen_after, nothing, steady
+from Rattlecraft.Proofs.Motion use Sideways, cond_all, looser
+from Rattlecraft.Proofs.Phase use
+    Common, Fallen, aim_within, air_motion, further, height_step, slows, tallest
+from Rattlecraft.Proofs.Push use air_push
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use Within, up_to
+from Rattlecraft.Proofs.Steps use four, short
+from Rattlecraft.Proofs.Table use both_left, both_right
+from Rattlecraft.Proofs.Units use at, at_held, at_low, at_mono, fits_in, known
+from Rattlecraft.Proofs.Ways use plain_way, same_self
+from reals.Rational.Rat use nat, neg, ℚ, 𝟘, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, nat_mono, ≤_trans
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Stage : Type 0
+Stage = Float × Float × ℕ × ℕ
+
+abbrev pub later : Stage → Stage
+later (h, v, far, speed) =
+    let d = settle v in
+    ((h ⊕ zero64) ⊕ d, fallen_speed d, N.◌+◌ far (N.◌+◌ speed air_push),
+      slowed (N.◌+◌ speed air_push) air_units)
+
+abbrev pub sunk : Float
+sunk = f64 13812540057145311232
+
+abbrev pub depth : ℚ
+depth = neg (at 4096)
+
+sunk_is : val sunk ≤ depth
+unfolding val
+sunk_is = lin (//_nonneg 1 1) (reify atom) unfold follows in tt
+
+abbrev pub sound : Stage → Bool
+sound (h, v, far, speed) =
+    let d = settle v in
+    (fits_in h 65000 && (fits_in d 262144 && not (zero64 <? d)))
+    && (leb far 350000 && (leb speed 40000 && leb 3277 (N.◌+◌ speed air_push)))
+
+abbrev pub safe : ℕ → Stage → Bool
+safe zero s = false
+safe (suc k) s = sound s && (((later s).0 ≤? sunk) || safe k (later s))
+
+abbrev pub Sinking : ℕ → Stage → Player → Type 0
+Sinking n (h, v, far, speed) p =
+    (p.on_ground ≡ false) × (p.box.Y.lo ≡ h) × (p.vy ≡ v) × Common n (far, speed) p
+
+abbrev pub Lost : ℕ → Player → Type 0
+Lost n p = Fallen n p × (val p.box.Y.lo ≤ depth)
+
+pub begin : (k : ℕ) (s : Stage) → T (safe k s) → T (sound s)
+begin zero s h = absurd h
+begin (suc k) s h = both_left (sound s) _ h
+
+pub reach_held : (n P : ℕ) (s : Span)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P 350000
+    → Reach n P s
+    → Held_in s.lo × Held_in s.hi
+reach_held n P s soon near (lo, hi, order, wide, back, on) =
+    let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
+    let limit = at_mono _ _ near in
+    let narrow = short n (omega only soon) in
+    ((lo, lin (on & limit) (reify atom) unfold follows in tt,
+        lin (back & start) (reify atom) unfold follows in tt),
+      (hi, lin (wide & on & limit & narrow) (reify atom) unfold follows in tt,
+      lin (order & back & start) (reify atom) unfold follows in tt))
+
+pub in_front :
+    (n P : ℕ) (s : Span) → N.◌<◌ n ticks → N.◌≤◌ P 350000 → Reach n P s → val s.hi ≤ nat 6
+in_front n P s soon near (lo, hi, order, wide, back, on) =
+    lin (wide & on & at_mono _ _ near & short n (omega only soon)) (reify atom) unfold follows in tt
+
+pub ahead_short : (n P : ℕ) (s : Span) (x : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P 286200
+    → Within (at 65536) x
+    → Reach n P s
+    → IsFinite (s.hi ⊕ max0 x) × (val (s.hi ⊕ max0 x) ≤ nat 6)
+ahead_short n P s x soon near X (lo, hi, order, wide, back, on) =
+    let step : Within (at 65536) (max0 x) =
+      cond_all (Within (at 65536)) (zero64 <? x) x zero64 X
+        (looser zero64 omega (known zero64 0 tt)) in
+    let (up, down) = up_to (val (max0 x)) (at 65536) step.1 in
+    let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
+    let over =
+      lin (wide & on & at_mono _ _ near & short n (omega only soon) & up) (reify atom)
+        unfold follows in tt in
+    let under = lin (order & back & start & down) (reify atom) unfold follows in tt in
+    (sum_finite s.hi (max0 x) hi step.0 over under,
+      sum_under s.hi (max0 x) hi step.0 over under (nat 6) (nat_held 6 omega) (
+        lin (wide & on & at_mono _ _ near & short n (omega only soon) & up) (reify atom)
+          unfold follows in tt))
+
+pub sinks_on :
+    (n P V M D c : ℕ) (p : Player) (i : Input) (s : Sprint) (m : Motion) (x z : Float) (w : Way)
+    (h d : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P 350000
+    → N.◌≤◌ M 65536
+    → N.◌≤◌ (slowed M D) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Within (at D) (drag p)
+    → Sideways M m
+    → Within (nat 4) d
+    → p.box.Y.lo ≡ h
+    → m.y ≡ d
+    → w.up ≡ zero64
+    → w.y ≡ m.y
+    → Within (at M) w.x
+    → Common n (P, V) p
+    → Sinking (N.◌+◌ n 1) ((h ⊕ zero64) ⊕ d, fallen_speed d, N.◌+◌ P M, c) (after p i s m x z w)
+sinks_on n P V M D c p i s m x z w h d soon near small low top grip (MX, MZ) size lo_is y_is up_is
+      same X (pushing, slow, reach, tall) =
+    let size_y : Within (nat 4) m.y = subst (Within (nat 4)) (sym y_is) size in
+    let free : differ m.y w.y ≡ false =
+      subst (λ v. differ m.y v ≡ false) (sym same) (same_self m.y size_y.0) in
+    (ap (λ (b : Bool). b && (m.y <? zero64)) free,
+      ap (λ v. (v ⊕ w.up) ⊕ w.y) lo_is
+        ∙ ap (λ v. (h ⊕ v) ⊕ w.y) up_is
+        ∙ ap (λ v. (h ⊕ zero64) ⊕ v) (same ∙ y_is),
+      ap (λ (b : Bool). (cond b zero64 m.y ⊖ C.gravity) ⊗ C.fall_drag) free ∙ ap fallen_speed y_is,
+      (cond_all (λ v. (v ≡ C.air_push) ⊎ (v ≡ C.air_run_push)) s.on _ _ (inr refl) (inl refl),
+      (slows M D c x w.x m.x (drag p) low top MX grip,
+        slows M D c z w.z m.z (drag p) low top MZ grip),
+      reach_shift n P (N.◌+◌ P M) p.box.X w.x soon (omega only near)
+        (X.0, ≤_trans _ _ _ X.1 (at_low M small))
+        (further n P M p.box.X w.x soon (omega only (near, small)) small X reach) reach,
+      height_step n p.box.Y w.up w.y soon (subst (Within (nat 4)) (sym up_is) nothing)
+        (subst (Within (nat 4)) (sym same) size_y) tall))
+
+stays_sunk : (n : ℕ) (s : Span) (d : Float)
+    → N.◌<◌ n ticks
+    → Tall (tallest n) s
+    → Within (nat 4) d
+    → val d ≤ 𝟘
+    → val s.lo ≤ depth
+    → val ((s.lo ⊕ zero64) ⊕ d) ≤ depth
+stays_sunk n s d soon tall D down low =
+    let once = tall_shift (tallest n) s zero64 omega nothing tall in
+    let (lo, hi, order, top, bottom) = tall in
+    let far = nat_mono (tallest n) (2 ^ 59) omega in
+    let farther = nat_mono (N.◌+◌ (tallest n) 4) (2 ^ 59) omega in
+    let none = Signs.zero_is in
+    let held : Held binary64 depth = Held-neg binary64 _ (at_held binary64 4096 omega) in
+    let first =
+      sum_under s.lo zero64 lo tt (lin (low & none) (reify atom) unfold follows in tt)
+        (lin (bottom & none & far) (reify atom) unfold follows in tt) depth held
+        (lin (low & none) (reify atom) unfold follows in tt) in
+    let (up, under) = up_to (val d) (nat 4) D.1 in
+    sum_under (s.lo ⊕ zero64) d once.0 D.0 (lin (first & down) (reify atom) unfold follows in tt)
+      (lin (once.4 & under & farther) (reify atom) unfold follows in tt) depth held
+      (lin (first & down) (reify atom) unfold follows in tt)
+
+shallow : (q : ℚ) → q ≤ depth → q ≤ at 65000
+shallow q h = lin h (reify atom) unfold follows in tt
+
+sunk_after : (n : ℕ) (p : Player) (i : Input) (s : Sprint) (m : Motion) (x z : Float) (w : Way)
+    → N.◌<◌ n ticks
+    → Tall (tallest n) p.box.Y
+    → Within (nat 4) m.y
+    → val m.y ≤ 𝟘
+    → w.up ≡ zero64
+    → w.y ≡ m.y
+    → val ((p.box.Y.lo ⊕ zero64) ⊕ m.y) ≤ depth
+    → Lost (N.◌+◌ n 1) (after p i s m x z w)
+sunk_after n p i s m x z w soon tall size down up_is same deeper =
+    (fallen_after n soon p i s m x z tall size down w up_is same (shallow _ deeper),
+      subst (λ v. val v ≤ depth)
+        (sym (ap (λ v. (p.box.Y.lo ⊕ v) ⊕ w.y) up_is ∙ ap (λ v. (p.box.Y.lo ⊕ zero64) ⊕ v) same))
+        deeper)
+
+mod _ (world : World) (dropped : Drop 6 world) (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player)
+    (i : Input) where
+  abbrev next : Player
+  next = tick sines world p i
+
+  pub lost_tick : Lost n p → Lost (N.◌+◌ n 1) next
+  lost_tick ((airborne, tall, low, size, down), deep) =
+      let s = sprint_after p i in
+      let m = motion sines p i s.on in
+      let to = aim world p i m in
+      let y_is : m.y ≡ settle p.vy = steady p i s.on airborne in
+      let own : Within (nat 4) (settle p.vy) × (val (settle p.vy) ≤ 𝟘) =
+        cond_all (λ v. Within (nat 4) v × (val v ≤ 𝟘)) _ zero64 p.vy
+          (nothing, lin Signs.zero_is (reify atom) unfold follows in tt) (size, down) in
+      let slow = subst (Within (nat 4)) (sym y_is) own.0 in
+      let falls = subst (λ v. val v ≤ 𝟘) (sym y_is) own.1 in
+      let under : val p.box.Y.lo < 𝟘 = lin deep (reify atom) unfold follows in tt in
+      let (up_is, same) =
+        plain_way world p to.0 m.y to.1 airborne
+          (sinks_through 6 world p.box (swept p.box to.0 m.y to.1) m.y dropped tall.0 low slow.0
+            falls (inr under))
+          slow.0 in
+      sunk_after n p i s m to.0 to.1 (way world p to.0 m.y to.1) soon tall slow falls up_is same
+        (stays_sunk n p.box.Y m.y soon tall slow falls deep)
+
+  pub sinking_tick : (k : ℕ) (s : Stage)
+      → T (safe k s)
+      → Sinking n s p
+      → Lost (N.◌+◌ n 1) next
+        ⊎ ((j : ℕ) × T (safe j (later s)) × Sinking (N.◌+◌ n 1) (later s) next)
+  sinking_tick zero s h sinking = absurd h
+  sinking_tick (suc k) (h, v, far, speed) checked (airborne, lo_is, v_is, common) =
+      let st : Stage = (h, v, far, speed) in
+      let d = settle v in
+      let ok = both_left (sound st) _ checked in
+      let heights = both_left (fits_in h 65000 && (fits_in d 262144 && not (zero64 <? d))) _ ok in
+      let bounds = both_right (fits_in h 65000 && (fits_in d 262144 && not (zero64 <? d))) _ ok in
+      let falling = both_right (fits_in h 65000) _ heights in
+      let D : Within (nat 4) d = four d (known d 262144 (both_left (fits_in d 262144) _ falling)) in
+      let down : val d ≤ 𝟘 =
+        Signs.nonpos d D.0 (refuted (zero64 <? d) (both_right (fits_in d 262144) _ falling)) in
+      let high = known h 65000 (both_left (fits_in h 65000) _ heights) in
+      let near = leb→le _ _ (both_left (leb far 350000) _ bounds) in
+      let paces = both_right (leb far 350000) _ bounds in
+      let slow = leb→le _ _ (both_left (leb speed 40000) _ paces) in
+      let least = leb→le _ _ (both_right (leb speed 40000) _ paces) in
+      let M = N.◌+◌ speed air_push in
+      let small : N.◌≤◌ M 65536 = omega only slow in
+      let s = sprint_after p i in
+      let m = motion sines p i s.on in
+      let to = aim world p i m in
+      let w = way world p to.0 m.y to.1 in
+      let (steers, falls) = air_motion p i s.on speed common.1 common.0 airborne slow in
+      let y_is : m.y ≡ d = falls ∙ ap settle v_is in
+      let aimed = aim_within world p i m M least (omega only small) steers in
+      let grip : Within (at air_units) (drag p) =
+        subst (λ (g : Bool). Within (at air_units) (cond g C.ground_drag C.air_drag)) (sym airborne)
+          (known C.air_drag air_units tt) in
+      let size : Within (nat 4) m.y = subst (Within (nat 4)) (sym y_is) D in
+      let lowers : val m.y ≤ 𝟘 = subst (λ v. val v ≤ 𝟘) (sym y_is) down in
+      let reach = common.2 in
+      let (lo_held, hi_held) = reach_held n far p.box.X soon near reach in
+      let low : val p.box.Y.lo ≤ at 65000 =
+        subst (λ v. val v ≤ at 65000) (sym lo_is) (up_to (val h) (at 65000) high.1).0 in
+      let (up_is, same) =
+        plain_way world p to.0 m.y to.1 airborne
+          (sinks_through 6 world p.box (swept p.box to.0 m.y to.1) m.y dropped common.3.0 low size.0
+            lowers (inl (reach.1, in_front n far p.box.X soon near reach)))
+          size.0 in
+      let X = way_within M 6 world p to.0 m.y to.1 dropped lo_held hi_held aimed.0 in
+      let c = slowed M air_units in
+      let sinks : (N.◌≤◌ c (2 ^ 24)) → Sinking (N.◌+◌ n 1) (later st) next = λ top.
+        sinks_on n far speed M air_units c p i s m to.0 to.1 w h d soon near small
+          (let h : N.◌≤◌ c c = omega in h) top grip steers D lo_is y_is up_is same X common in
+      let reaches : (p.box.Y.lo ⊕ zero64) ⊕ m.y ≡ (later st).0 =
+        ap (λ v. (v ⊕ zero64) ⊕ m.y) lo_is ∙ ap (λ v. (h ⊕ zero64) ⊕ v) y_is in
+      elim (one_of ((later st).0 ≤? sunk) (safe k (later st)) (both_right (sound st) _ checked)) [
+        | inl under ↦
+            let tall = common.3 in
+            let finite : IsFinite (later st).0 =
+              subst IsFinite reaches (height_step n p.box.Y zero64 m.y soon nothing size tall).0 in
+            inl (
+              sunk_after n p i s m to.0 to.1 w soon tall size lowers up_is same (
+                subst (λ v. val v ≤ depth) (sym reaches)
+                  (≤_trans _ _ _ ((le_iff (later st).0 sunk finite tt).0 under) sunk_is)))
+        | inr more ↦
+            let (h2, v2, far2, speed2) = later st in
+            let paces2 =
+              both_right (leb far2 350000) (leb speed2 40000 && leb 3277 (N.◌+◌ speed2 air_push)) (
+                both_right
+                  (fits_in h2 65000 && (fits_in (settle v2) 262144 && not (zero64 <? settle v2))) _
+                  (begin k (later st) more)) in
+            inr (k, more,
+              sinks
+                let h = leb→le speed2 40000 (both_left (leb speed2 40000) _ paces2) in omega only h)
+      ]
+    where
+      refuted : (b : Bool) → T (not b) → ¬ T b
+      refuted true h t = h
+      refuted false h t = t
+
+      one_of : (a b : Bool) → T (a || b) → T a ⊎ T b
+      one_of true b h = inl tt
+      one_of false b h = inr h

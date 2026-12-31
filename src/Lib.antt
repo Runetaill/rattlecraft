@@ -3,3 +3,5 @@ pub mod Proofs
 pub mod Replay
 pub mod FiveBlocks
 pub mod FourBlocks
+pub mod FiveDown
+pub mod SixDown

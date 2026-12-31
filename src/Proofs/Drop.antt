@@ -1,0 +1,26 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from Rattlecraft.Game.World use Block, World
+from Rattlecraft.Proofs.Blocks use edge
+from std.List use [], ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Before : ℤ → Type 0
+Before (negsuc n) = N.◌<◌ n edge
+Before (pos n) = ⊥
+
+abbrev pub Behind : ℕ → ℤ → Type 0
+Behind gap (negsuc n) = ⊥
+Behind gap (pos n) = N.◌≤◌ gap n × N.◌<◌ n edge
+
+abbrev pub Upper : Block → Type 0
+Upper b = (b.y ≡ pos 0) × Before b.x
+
+abbrev pub Lower : ℕ → Block → Type 0
+Lower gap b = (b.y ≡ negsuc 0) × Behind gap b.x
+
+abbrev pub Drop : ℕ → World → Type 0
+Drop gap [] = Unit {0}
+Drop gap (b ∷ world) = (Upper b ⊎ Lower gap b) × Drop gap world

@@ -150,7 +150,7 @@ slowed_enough M D c low =
         & multiple (nat D) (nat_of_at M))
       (reify atom) unfold follows in tt
 
-slows : (M D c : ℕ) (wanted got v d : Float)
+pub slows : (M D c : ℕ) (wanted got v d : Float)
     → N.◌≤◌ (slowed M D) c
     → N.◌≤◌ c (2 ^ 24)
     → Within (at M) v

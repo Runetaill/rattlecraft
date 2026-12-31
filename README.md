@@ -8,9 +8,13 @@ Proofs about Minecraft 1.8.9 parkour that a machine has checked, written for [Ra
 
 **`four_blocks`** ([src/FourBlocks.antt](src/FourBlocks.antt)): a gap of 4 blocks can be crossed. The checker plays 17 ticks of W and sprint with one jump, from a player who stands still, and the player lands on the far side.
 
-### Exact conditions of `five_blocks`
+**`five_down`** ([src/FiveDown.antt](src/FiveDown.antt)): with the landing one block lower, a gap of 5 blocks can be crossed. The checker plays 26 ticks: from standing still with the middle of the player 2.44 blocks before the edge, two sprint jumps in a row, each with W and sprint in the jump tick and W, A and a turn of 45 degrees in the air.
 
-- The floor is any set of full blocks on one level, none of them in the 5 columns of the gap. There are no other blocks: no ceiling, no walls, no steps.
+**`six_down`** ([src/SixDown.antt](src/SixDown.antt)): with the landing one block lower, no input gets a player over a gap of 6 blocks, whatever the run-up.
+
+### Exact conditions of `five_blocks` and `six_down`
+
+- In `five_blocks` the floor is any set of full blocks on one level, none of them in the 5 columns of the gap. In `six_down` the near side is any set of full blocks on one level and the far side any set of full blocks one level lower, with none in the 6 columns of the gap, and none on the lower level before it. There are no other blocks: no ceiling, no walls, no other steps.
 - All blocks are as slippery as stone. There is no ice, slime, soul sand, water, ladder, web, potion effect, knockback or piston.
 - The player starts at rest on the near side, at most 8,388,608 blocks from the gap, with a normal hitbox.
 - The run lasts at most 4,194,304 ticks, about 58 hours. 1.8.9 rounds both ends of the hitbox on their own in every tick, so a hitbox can get wider over time, and the proof has to limit how much.
@@ -52,8 +56,12 @@ The check is passed when it ends with exit status 0 and `0 not` admitted.
 | `src/Proofs/Body` | how far and how wide a hitbox gets |
 | `src/Proofs/Course` | the exact heights of a jump, and the farthest and fastest a player can be in each tick |
 | `src/Proofs/Phase`, `Steps`, `Falling`, `Jump` | a player always stands on the near side, is at one tick of a jump, or has fallen; every tick keeps it that way |
-| `tools` | writes the sine table and the ticks of the mod's model from its Java classes, finds the 4 block jump, and turns the mod's captures into replays (`captures.py`, the captures and their last ticks are listed in `captures.txt`) |
+| `src/Proofs/Drop`, `Beyond` | the floor with a lower far side, and why that side stops nothing until the front of the hitbox reaches it |
+| `src/Proofs/Sink`, `Edge` | the fall past the edge, height by height, joined with the phases above |
+| `tools` | writes the sine table and the ticks of the mod's model from its Java classes, finds the jumps of `four_blocks` and `five_down`, and turns the mod's captures into replays (`captures.py`, the captures and their last ticks are listed in `captures.txt`) |
 
-## How the proof works
+## How the proofs work
 
 The heights of a jump are always the same few floats, so the checker computes them. The sideways speed depends on the keys and the yaw, so it is only bounded: a player who has just landed moves at most 19080/65536 blocks per tick, and from there every tick of the next jump adds at most a known push. Added up over a whole jump, the front of the hitbox stays short of 5 blocks, and the landing speed is back under the same bound. So more jumps in the run-up do not help.
+
+With a lower landing, everything up to the edge stays the same: as long as the front of the hitbox is short of 6 blocks, the far side stops nothing, so the proof for one level still holds there. A player who misses the near side then falls through at most four more known heights before the feet are below the top of the lower blocks. In that time the front gets no farther than 5.63 blocks. Below that top a player can only fall.

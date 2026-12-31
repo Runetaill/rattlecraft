@@ -24,6 +24,22 @@ same_self x finite = ap (λ b. std.Bool.not b) (Signs.is_true _ ((eq_iff x x fin
 abbrev pub way_to : (up x y z : Float) → Way
 way_to up x y z = record { up = up; x = x; y = y; z = z }
 
+pub plain_way : (world : World) (p : Player) (x d z : Float)
+    → p.on_ground ≡ false
+    → slide_Y (touching world (swept p.box x d z)) p.box d ≡ d
+    → IsFinite d
+    → ((way world p x d z).up ≡ zero64) × ((way world p x d z).y ≡ d)
+plain_way world p x d z airborne falls d_finite =
+    let first = straight world p.box x d z in
+    let still : (p.on_ground || (differ d first.y && (d <? zero64))) ≡ false =
+      subst₂ (λ (g : Bool) (y : Float). (g || (differ d y && (d <? zero64))) ≡ false) (sym airborne)
+        (sym falls) (ap (λ (b : Bool). b && (d <? zero64)) (same_self d d_finite)) in
+    cond_by (λ w. (w.up ≡ zero64) × (w.y ≡ d))
+      ((p.on_ground || (differ d first.y && (d <? zero64)))
+        && (differ x first.x || differ z first.z))
+      _ first (λ t. absurd (subst T still (both_left _ (differ x first.x || differ z first.z) t)))
+      λ _. (refl, falls)
+
 mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z : Float) where
   abbrev pub b : Box
   b = p.box
@@ -58,24 +74,6 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
             ≤? distance (first.x, first.z))
           first (stepped world b x z))
         first
-
-  pub plain_way :
-      p.on_ground ≡ false
-      → slide_Y close b d ≡ d
-      → IsFinite d
-      → ((way world p x d z).up ≡ zero64) × ((way world p x d z).y ≡ d)
-  unfolding choose
-  plain_way airborne falls d_finite =
-      let first = straight world b x d z in
-      let still : (p.on_ground || (differ d first.y && (d <? zero64))) ≡ false =
-        subst₂ (λ (g : Bool) (y : Float). (g || (differ d y && (d <? zero64))) ≡ false)
-          (sym airborne) (sym falls)
-          (ap (λ (b : Bool). b && (d <? zero64)) (same_self d d_finite)) in
-      cond_by (λ w. (w.up ≡ zero64) × (w.y ≡ d))
-        ((p.on_ground || (differ d first.y && (d <? zero64)))
-          && (differ x first.x || differ z first.z))
-        _ first (λ t. absurd (subst T still (both_left _ (differ x first.x || differ z first.z) t)))
-        λ _. (refl, falls)
 
   pub clear_way : (e : Float)
       → IsFinite x

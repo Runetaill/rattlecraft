@@ -28,7 +28,7 @@ from reals.Rational.RatLaws use //_nonneg, nat_mono
 from std.Bool use Bool, cond, false, ◌&&◌
 from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
-nothing : Within (nat 4) zero64
+pub nothing : Within (nat 4) zero64
 nothing = let (finite, h) = known zero64 0 tt in (finite, lin h (reify atom) unfold follows in tt)
 
 falls_on : (v : Float)
@@ -107,7 +107,7 @@ mod _ (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player) (i : Input) (s : Sprint)
         (lin (once.4 & under & farther) (reify atom) unfold follows in tt) (at 65000) held
         (lin (first & down) (reify atom) unfold follows in tt)
 
-steady : (p : Player) (i : Input) (sprints : Bool)
+pub steady : (p : Player) (i : Input) (sprints : Bool)
     → p.on_ground ≡ false
     → (motion sines p i sprints).y ≡ settle p.vy
 steady p i sprints airborne =
@@ -153,7 +153,7 @@ fallen_tick world gapped n p i soon (airborne, tall, low, size, down) =
     let falls = subst (λ v. val v ≤ 𝟘) (sym y_is) own.1 in
     let free = unhindered p.box.Y m.y tall.0 slow.0 low falls in
     let (up_is, same) =
-      plain_way 5 world gapped p to.0 m.y to.1 airborne
+      plain_way world p to.0 m.y to.1 airborne
         (free_Y 5 _ p.box m.y (solids 5 world gapped p to.0 m.y to.1) free) slow.0 in
     fallen_after n soon p i s m to.0 to.1 tall slow falls (way world p to.0 m.y to.1) up_is same
       (sinks n soon p i s m to.0 to.1 tall slow falls low)
