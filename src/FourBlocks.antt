@@ -1,0 +1,106 @@
+-- A gap of 4 blocks can be crossed: 17 ticks of sprinting ahead with one jump, played by the checker.
+-- `FiveBlocks` says of a gap of 5 blocks that nothing like this exists.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.FloatOps use le_iff
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use negsuc, pos
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+from Rattlecraft.FiveBlocks use Crossed, Rested, count
+from Rattlecraft.Game.Java use f32, f64, of_ℤ, ◌≤?◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Input, Player, play
+from Rattlecraft.Game.World use World
+from Rattlecraft.Proofs.Blocks use Gap
+from Rattlecraft.Replay.Compare use block, standing
+from reals.Rational.Rat use nat, 𝟘, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl
+from std.Path use refl, subst, ◌≡◌
+
+-- Six blocks in a row, the gap, and two more
+floor : World
+floor =
+    block (negsuc 5) (pos 0) (pos 0) ∷
+    block (negsuc 4) (pos 0) (pos 0) ∷
+    block (negsuc 3) (pos 0) (pos 0) ∷
+    block (negsuc 2) (pos 0) (pos 0) ∷
+    block (negsuc 1) (pos 0) (pos 0) ∷
+    block (negsuc 0) (pos 0) (pos 0) ∷
+    block (pos 4) (pos 0) (pos 0) ∷
+    block (pos 5) (pos 0) (pos 0) ∷
+    []
+
+-- The middle of the player is at x = -0.625, y = 1, z = 0.5.
+start : Player
+start = standing 13829878915818061824 4607182418800017408 4596373779264831488 13822898336073515008
+  4613487458170961920 4605380979056443392
+
+-- Sprinting to yaw -90, which is towards larger x
+ahead : (jump : Bool) → Input
+ahead jump = record {
+  forward = true;
+  back = false;
+  left = false;
+  right = false;
+  jump = jump;
+  sneak = false;
+  sprint = true;
+  yaw = f32 3266576384;
+}
+
+keys : List Input
+keys =
+    ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead true ∷
+    ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷
+    ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ ahead false ∷ []
+
+end : Player
+end = play sines floor start keys
+
+is_floor : Gap 4 floor
+unfolding floor
+is_floor =
+    ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega), ((refl, omega),
+      ((refl, (omega, omega)), ((refl, (omega, omega)), tt))))))))
+
+rested : Rested start
+unfolding start val
+rested = record {
+  stands = refl;
+  on_top = refl;
+  still_x = refl;
+  still_y = refl;
+  still_z = refl;
+  pushing = inl refl;
+  west = tt;
+  east = tt;
+  head = tt;
+  ordered = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+  narrow = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+  upright =
+      (lin (//_nonneg 1 1) (reify atom) unfold follows in tt,
+        lin (//_nonneg 1 1) (reify atom) unfold follows in tt);
+  near = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+  close = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+}
+
+four_is : val (of_ℤ (pos 4)) ≡ nat 4
+unfolding val
+four_is = refl
+
+crosses : Crossed 4 end
+unfolding end floor start ahead keys sines Rattlecraft.Game.SineTable.rows
+crosses = (refl, subst (λ q. q ≤ val end.box.X.hi) four_is ((le_iff (of_ℤ (pos 4)) end.box.X.hi tt tt).0 tt))
+
+pub four_blocks :
+    (world : World) × Gap 4 world × (p : Player) × Rested p × (inputs : List Input)
+      × N.◌≤◌ (count inputs) (2 ^ 22) × Crossed 4 (play sines world p inputs)
+unfolding end keys
+four_blocks = (floor, is_floor, start, rested, keys, leb→le _ _ tt, crosses)

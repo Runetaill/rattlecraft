@@ -2,3 +2,4 @@ pub mod Game
 pub mod Proofs
 pub mod Replay
 pub mod FiveBlocks
+pub mod FourBlocks
