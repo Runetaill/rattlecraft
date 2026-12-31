@@ -1,0 +1,204 @@
+-- Whatever the angle, even an infinite one or no number at all, the sine and the cosine that the
+-- game looks up are at most 1, and together not much more than the square root of 2.
+
+use Prim.Native.Nat as N
+use native.Nat as NatL
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌^◌
+from RattleFloats.Ieee use Float, add, binary32, binary64, down, fin, inf, low, nan, prec, to_signed, up
+from RattleFloats.Proofs.FloatOps use InRange, add_val
+from RattleFloats.Proofs.Fractions use //_le_iff, //_same
+from RattleFloats.Proofs.Held use Held, Held-power, abs_cases
+from RattleFloats.Proofs.Rounding use fl_error_in_binade, fl_mono
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use HasVal, IsFinite, fl, largest, step, val
+from RattleIntegers.Integer use neg_ℤ, negsuc, pos, ℤ
+from RattleSep.Proofs.Ieee.Fits use down_pos
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use index_of, low_bits, ◌+ᶠ◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Proofs.Sizes use Within
+from Rattlecraft.Proofs.Table use
+    entry, entry_most, entry_within, first_small, last_small, quarter_apart, widest
+from Rattlecraft.Proofs.Units use at
+from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat-add, nat-mul, nat_mono, nat_reflects, ≤_dec, ℚ_algebra
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- An index at one of the table's ends
+abbrev pub AtEnd : ℕ → Type 0
+AtEnd i = (i ≡ 0) ⊎ (i ≡ 65535)
+
+abbrev middle : ℕ
+middle = 2 ^ 31
+
+-- The number that an index comes from, moved up by 2 ^ 31, which keeps its low bits
+abbrev Near : ℕ → ℚ → ℕ → Type 0
+Near i x n =
+    (i ≡ n % 65536) × (N.◌≤◌ (N.◌+◌ n 2) (2 ^ 32)) × (nat n ≤ x + nat middle + 𝟙)
+      × (x + nat middle ≤ nat n + 𝟙)
+
+floor_near : (a c : ℕ) → N.◌<◌ 0 c → (nat (N.◌/◌ a c) ≤ a // c) × (a // c ≤ nat (N.◌/◌ a c) + 𝟙)
+floor_near a c positive =
+    let w = N.◌/◌ a c in
+    let parts = NatL.div-add-mod' a c in
+    let rest = NatL.mod-lt a positive in
+    let more : N.◌*◌ (N.◌+◌ w 1) c ≡ N.◌+◌ (N.◌*◌ w c) c = grind in
+    ((//_le_iff _ _ _ _ omega positive).1 omega,
+      subst (λ q. a // c ≤ q) (nat-add w 1) ((//_le_iff _ _ _ _ positive omega).1 omega))
+
+negative : (q : ℕ) (x : ℚ)
+    → nat q ≤ x
+    → x ≤ nat q + 𝟙
+    → let i = low_bits (neg_ℤ (pos (min q middle))) in
+    AtEnd i ⊎ (n : ℕ) × Near i (neg x) n
+negative zero x low high = inl (inl refl)
+negative (suc q) x low high =
+    let large_or_not : N.◌≤◌ middle (suc q) ⊎ N.◌<◌ (suc q) middle = omega in
+    elim large_or_not [
+      | inl large ↦
+        inl (inl (ap (λ (k : ℕ). low_bits (neg_ℤ (pos k))) (let e : min (suc q) middle ≡ middle = omega in e)))
+      | inr small ↦
+        let n = N.◌-◌ middle (suc q) in
+        let whole : nat n + nat (suc q) ≡ nat middle = sym (nat-add n (suc q)) ∙ ap nat omega in
+        inr (n,
+          (ap (λ (k : ℕ). low_bits (neg_ℤ (pos k))) (let e : min (suc q) middle ≡ suc q = omega in e) ∙ omega,
+            omega,
+            lin (whole & high) (reify atom) unfold follows in tt,
+            lin (whole & low) (reify atom) unfold follows in tt))
+    ]
+
+index_near : (a : Float) → IsFinite a → AtEnd (index_of a) ⊎ (n : ℕ) × Near (index_of a) (val a) n
+unfolding val
+index_near (fin false m e) h =
+    let q = N.◌/◌ (N.◌*◌ m (up e)) (down e) in
+    let (low, high) = floor_near (N.◌*◌ m (up e)) (down e) (down_pos e) in
+    let large_or_not : N.◌≤◌ 2147483647 q ⊎ N.◌<◌ q 2147483647 = omega in
+    elim large_or_not [
+      | inl large ↦ inl (inr omega)
+      | inr small ↦ inr (N.◌+◌ q middle, (omega, omega,
+        lin (low & nat-add q middle) (reify atom) unfold follows in tt,
+        lin (high & nat-add q middle) (reify atom) unfold follows in tt))
+    ]
+index_near (fin true m e) h =
+    let (low, high) = floor_near (N.◌*◌ m (up e)) (down e) (down_pos e) in
+    negative (N.◌/◌ (N.◌*◌ m (up e)) (down e)) _ low high
+index_near (inf _) h = absurd h
+index_near (nan _ _ _) h = absurd h
+
+-- ---- A quarter turn on
+
+abbrev pub Turned : ℕ → ℕ → Type 0
+Turned i j = N.◌≤◌ (N.◌+◌ (entry i) (entry j)) widest
+
+end_small : (i : ℕ) → AtEnd i → N.◌≤◌ (entry i) 7
+end_small i (inl e) = subst (λ (k : ℕ). N.◌≤◌ (entry k) 7) (sym e) first_small
+end_small i (inr e) = subst (λ (k : ℕ). N.◌≤◌ (entry k) 7) (sym e) last_small
+
+from_end : (i j : ℕ) → N.◌<◌ i 65536 → N.◌<◌ j 65536 → AtEnd i ⊎ AtEnd j → Turned i j
+from_end i j i_low j_low (inl e) = omega only (end_small i e, entry_most j j_low)
+from_end i j i_low j_low (inr e) = omega only (end_small j e, entry_most i i_low)
+
+pub index_low : (a : Float) → N.◌<◌ (index_of a) 65536
+index_low a = low (to_signed 31 a)
+  where
+    low : (z : ℤ) → N.◌<◌ (low_bits z) 65536
+    low (pos n) = omega
+    low (negsuc n) = omega
+
+turn : ℚ
+turn = nat 16384
+
+quarter_value : val C.quarter_steps ≡ turn
+unfolding val turn
+quarter_value = refl
+
+-- 2 ^ 31 is held, and floats below it lie at most 128 apart.
+middle_held : Held binary32 (nat middle)
+middle_held = 
+    let one : step binary32 (low binary32) ≡ 𝟙 = //_same _ _ _ _ (pow_pos (low binary32)) omega omega in
+    subst (Held binary32) (lin (multiple (nat middle) one) (reify atom) unfold follows in tt)
+      (Held-power binary32 31 (low binary32))
+
+-- The step from 2 ^ 30 to 2 ^ 31
+coarse : ℕ
+coarse = N.◌+◌ (low binary32) 7
+
+coarse_is : step binary32 coarse ≡ nat 128
+unfolding coarse
+coarse_is = //_same _ _ _ _ (pow_pos (low binary32)) omega omega
+
+coarse_reach : nat (2 ^ prec binary32) * step binary32 coarse ≡ nat middle
+coarse_reach =
+    lin (multiple (nat (2 ^ 24)) coarse_is) (reify atom) unfold follows in tt
+
+largest_above : nat (2 ^ 33) ≤ largest binary32
+largest_above = nat_mono _ _ (leb→le _ _ tt)
+
+mod _ (a : Float) (h : IsFinite a) (m : ℕ) (at_m : Near (index_of a) (val a) m) where
+  sum : ℚ
+  sum = val a + turn
+
+  m_top : nat m + nat 2 ≤ nat (2 ^ 32)
+  m_top = lin (nat_mono _ _ at_m.1 & nat-add m 2) (reify atom) unfold follows in tt
+
+  range : InRange binary32 sum
+  unfolding sum turn
+  range =
+      (lin (largest_above & at_m.2 & nat_mono 0 m omega) (reify atom) unfold follows in tt,
+        lin (largest_above & at_m.3 & m_top) (reify atom) unfold follows in tt)
+
+  turned : HasVal (a +ᶠ C.quarter_steps) (fl binary32 sum)
+  unfolding sum
+  turned =
+      subst (λ z. InRange binary32 (val a + z) → HasVal (a +ᶠ C.quarter_steps) (fl binary32 (val a + z)))
+        quarter_value (add_val binary32 a C.quarter_steps h tt) range
+
+  close : (n : ℕ)
+      → Near (index_of (a +ᶠ C.quarter_steps)) (val (a +ᶠ C.quarter_steps)) n
+      → Turned (index_of a) (index_of (a +ᶠ C.quarter_steps))
+  unfolding sum turn
+  close n at_n =
+      let rounded_low : val (a +ᶠ C.quarter_steps) ≤ nat middle - 𝟙 =
+        lin (at_n.3 & nat_mono _ _ at_n.1 & nat-add n 2) (reify atom) unfold follows in tt in
+      let high : sum < nat middle =
+        λ (over : nat middle ≤ sum).
+          let past : nat middle ≤ val (a +ᶠ C.quarter_steps) =
+            subst₂ ◌≤◌ middle_held (sym turned.1) (fl_mono binary32 _ _ over) in
+          lin (rounded_low & past) (reify atom) unfold follows in tt in
+      let deep : neg sum < nat middle =
+        lin (at_m.2 & nat_mono 0 m omega) (reify atom) unfold follows in tt in
+      let size : abs sum < nat (2 ^ prec binary32) * step binary32 coarse =
+        rw coarse_reach (elim (abs_cases sum) [
+          | inl (_, e) ↦ subst (λ z. z < nat middle) (sym e) high
+          | inr (_, e) ↦ subst (λ z. z < nat middle) (sym e) deep
+        ]) in
+      let near = fl_error_in_binade binary32 coarse sum size in
+      let above : N.◌≤◌ (N.◌+◌ m 16318) n = nat_reflects _ _
+        (lin (at_m.2 & at_n.3 & near.1 & coarse_is & turned.1 & nat-add m 16318) (reify atom)
+          unfold follows in tt) in
+      let below : N.◌≤◌ n (N.◌+◌ m 16450) = nat_reflects _ _
+        (lin (at_m.3 & at_n.2 & near.0 & coarse_is & turned.1 & nat-add m 16450) (reify atom)
+          unfold follows in tt) in
+      subst₂ Turned (sym at_m.0) (sym at_n.0) (quarter_apart m n above below)
+
+finite_turn : (a : Float) → IsFinite a → Turned (index_of a) (index_of (a +ᶠ C.quarter_steps))
+finite_turn a h = elim (index_near a h) [
+  | inl e ↦ from_end _ _ (index_low a) (index_low (a +ᶠ C.quarter_steps)) (inl e)
+  | inr (m, at_m) ↦ elim (index_near (a +ᶠ C.quarter_steps) (turned a h m at_m).0) [
+    | inl e ↦ from_end _ _ (index_low a) (index_low (a +ᶠ C.quarter_steps)) (inr e)
+    | inr (n, at_n) ↦ close a h m at_m n at_n
+  ]
+]
+
+pub quarter_turn : (a : Float) → Turned (index_of a) (index_of (a +ᶠ C.quarter_steps))
+quarter_turn (fin s m e) = finite_turn (fin s m e) tt
+quarter_turn (inf false) =
+    from_end _ _ (index_low (inf false)) (index_low (inf false +ᶠ C.quarter_steps)) (inl (inr refl))
+quarter_turn (inf true) =
+    from_end _ _ (index_low (inf true)) (index_low (inf true +ᶠ C.quarter_steps)) (inl (inl refl))
+quarter_turn (nan s q p) =
+    from_end _ _ (index_low (nan s q p)) (index_low (nan s q p +ᶠ C.quarter_steps)) (inl (inl refl))

@@ -1,0 +1,80 @@
+-- Bounds in units of 1 / 65536 block. Both float formats hold them exactly, so rounding never
+-- carries a number past one.
+
+use Prim.Native.Nat as N
+use native.Nat as NatL
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Ieee use Float, Format, binary32, binary64, down, fin, inf, low, nan, prec, up
+from RattleFloats.Proofs.Fractions use //_le_iff, //_mono, //_same, add-//, nat-mul-//
+from RattleFloats.Proofs.Held use Held, Held-of_Multiple
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌
+from RattleFloats.Support.Numbers use T, leb, pow_pos
+from RattleFloats.Value use largest, signed, step, val
+from Rattlecraft.Proofs.Sizes use Cap, Within
+from RattleSep.Proofs.Ieee.Fits use down_pos
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+from reals.Rational.Rat use abs, nat, ℚ, 𝟘, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, ≤_trans, ℚ_algebra
+from reals.Solver.Order use abs-neg, abs_of_nonneg
+from std.Bool use Bool, false, true
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub at : ℕ → ℚ
+at n = n // 65536
+
+pub at_mono : (m n : ℕ) → N.◌≤◌ m n → at m ≤ at n
+at_mono m n h = //_mono m n 65536 h
+
+pub at-add : (m n : ℕ) → at (N.◌+◌ m n) ≡ at m + at n
+at-add m n = add-// m n 65536
+
+pub at_nonneg : (n : ℕ) → 𝟘 ≤ at n
+at_nonneg n = //_nonneg n 65536
+
+-- The step of a format that is one unit
+unit : Format → ℕ
+unit f = N.◌-◌ (low f) 16
+
+one_unit : (f : Format) → step f (unit f) ≡ at 1
+unfolding unit
+one_unit binary32 = //_same _ _ _ _ (pow_pos (low binary32)) omega omega
+one_unit binary64 = //_same _ _ _ _ (pow_pos (low binary64)) omega omega
+
+units : (n : ℕ) → at n ≡ nat n * at 1
+units n = sym (nat-mul-// n 1 65536 ∙ ap (λ (k : ℕ). k // 65536) omega)
+
+wide : (f : Format) → N.◌≤◌ (2 ^ 24) (2 ^ prec f)
+wide binary32 = omega
+wide binary64 = omega
+
+top : (f : Format) → at (2 ^ 24) ≤ largest f
+top binary32 = (//_le_iff _ _ _ _ omega omega).1 omega
+top binary64 = (//_le_iff _ _ _ _ omega omega).1 (leb→le _ _ tt)
+
+pub at_held : (f : Format) (n : ℕ) → N.◌≤◌ n (2 ^ 24) → Held f (at n)
+at_held f n h =
+    let room : at n ≤ at (2 ^ prec f) = at_mono _ _ (NatL.le_trans h (wide f)) in
+    Held-of_Multiple f (unit f) (at n)
+      (n, 0, lin (units n & multiple (nat n) (one_unit f)) (reify atom) unfold follows in tt)
+      (rw (abs_of_nonneg ℚ_algebra _ (at_nonneg n), one_unit f, ← units (2 ^ prec f)) room)
+
+
+pub at_cap : (f : Format) (n : ℕ) → N.◌≤◌ n (2 ^ 24) → Cap f (at n)
+at_cap f n h = (at_held f n h, ≤_trans _ _ _ (at_mono _ _ h) (top f))
+
+abbrev pub fits_in : Float → ℕ → Bool
+fits_in (fin s m e) n = leb (N.◌*◌ (N.◌*◌ m (up e)) 65536) (N.◌*◌ n (down e))
+fits_in (inf s) n = false
+fits_in (nan _ _ _) n = false
+
+pub abs-signed : (s : Bool) (q : ℚ) → 𝟘 ≤ q → abs (signed s q) ≡ q
+abs-signed false q h = abs_of_nonneg ℚ_algebra q h
+abs-signed true q h = abs-neg ℚ_algebra q ∙ abs_of_nonneg ℚ_algebra q h
+
+pub known : (x : Float) (n : ℕ) → T (fits_in x n) → Within (at n) x
+unfolding val
+known (fin s m e) n h =
+    (tt, subst (λ q. q ≤ at n) (sym (abs-signed s _ (//_nonneg _ _)))
+      ((//_le_iff _ _ _ _ (down_pos e) omega).1 (leb→le _ _ h)))
+known (inf _) n h = absurd h
+known (nan _ _ _) n h = absurd h

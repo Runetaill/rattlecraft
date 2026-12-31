@@ -1,0 +1,131 @@
+-- What the proof needs to know of the sine table: no entry is above 1, and two entries about a
+-- quarter turn apart never add up to much more than the square root of 2.
+
+from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from RattleFloats.Ieee use Float, down, fin, inf, nan, up
+from RattleFloats.Support.Numbers use T, leb
+from Rattlecraft.Game.SineTable use rows, sines
+from Rattlecraft.Proofs.Units use at, fits_in, known
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+from Rattlecraft.Proofs.Sizes use Within
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Path use subst, sym, ◌≡◌
+from std.Logic use inl, inr, ◌⊎◌
+
+-- Tests f at every number below 2 ^ k.
+abbrev pub all_bits : ℕ → (ℕ → Bool) → Bool
+all_bits zero f = f 0
+all_bits (suc k) f = all_bits k λ i. f (2 * i) && f (2 * i + 1)
+
+pub both_left : (a b : Bool) → T (a && b) → T a
+both_left true b h = tt
+both_left false b h = absurd h
+
+pub both_right : (a b : Bool) → T (a && b) → T b
+both_right true b h = h
+both_right false b h = absurd h
+
+pub all_hold : (k : ℕ) (f : ℕ → Bool) → T (all_bits k f) → (i : ℕ) → i < 2 ^ k → T (f i)
+all_hold zero f h i less = subst (λ (n : ℕ). T (f n)) (omega only less) h
+all_hold (suc k) f h i less =
+    let both = all_hold k _ h (i / 2) (half_less k i less) in
+    let even_or_odd : (i ≡ 2 * (i / 2)) ⊎ (i ≡ 2 * (i / 2) + 1) = omega in
+    elim even_or_odd [
+      | inl e ↦ subst (λ (n : ℕ). T (f n)) (sym e) (both_left _ _ both)
+      | inr e ↦ subst (λ (n : ℕ). T (f n)) (sym e) (both_right _ _ both)
+    ]
+  where
+    half_less : (k i : ℕ) → i < 2 ^ suc k → i / 2 < 2 ^ k
+    half_less k i less = omega
+
+abbrev pub size_up : Float → ℕ
+size_up (fin s m e) = (m * up e * 65536 + (down e - 1)) / down e
+size_up (inf s) = 0
+size_up (nan _ _ _) = 0
+
+peak_from : ℕ → ℕ → ℕ
+peak_from b zero = 0
+peak_from b (suc n) = max (size_up (sines (16 * b + n))) (peak_from b n)
+
+peak : ℕ → ℕ
+peak b = peak_from b 16
+
+-- How large the entry at i may be, in units
+abbrev pub entry : ℕ → ℕ
+entry i = size_up (sines i)
+
+-- The largest sum of two entries whose places are about a quarter turn apart
+abbrev pub widest : ℕ
+widest = 93106
+
+is_bound : ℕ → Bool
+is_bound i = fits_in (sines i) (entry i)
+
+at_most_one : ℕ → Bool
+at_most_one i = leb (entry i) 65536
+
+in_block : ℕ → Bool
+in_block i = leb (entry i) (peak (i / 16))
+
+narrow : ℕ → ℕ → Bool
+narrow b e = leb (peak b + peak ((b + 1019 + min e 10) % 4096)) widest
+
+-- These four go through the whole table.
+bounds : T (all_bits 16 is_bound)
+unfolding sines rows is_bound
+bounds = tt
+
+ones : T (all_bits 16 at_most_one)
+unfolding sines rows at_most_one
+ones = tt
+
+blocks : T (all_bits 16 in_block)
+unfolding sines rows peak peak_from in_block
+blocks = tt
+
+pairs : T (all_bits 12 λ b. all_bits 4 (narrow b))
+unfolding sines rows peak peak_from narrow
+pairs = tt
+
+pub entry_within : (i : ℕ) → i < 65536 → Within (at (entry i)) (sines i)
+unfolding is_bound
+entry_within i h = known (sines i) (entry i) (all_hold 16 is_bound bounds i h)
+
+pub entry_most : (i : ℕ) → i < 65536 → entry i ≤ 65536
+unfolding at_most_one
+entry_most i h = leb→le _ _ (all_hold 16 at_most_one ones i h)
+
+entry_under : (i : ℕ) → i < 65536 → entry i ≤ peak (i / 16)
+unfolding in_block
+entry_under i h = leb→le _ _ (all_hold 16 in_block blocks i h)
+
+peaks : (b e : ℕ) → b < 4096 → e < 11 → peak b + peak ((b + 1019 + e) % 4096) ≤ widest
+unfolding narrow
+peaks b e b_low e_low =
+    let own : min e 10 ≡ e = omega in
+    subst (λ (k : ℕ). peak b + peak ((b + 1019 + k) % 4096) ≤ widest) own
+      (leb→le _ _
+        (all_hold 4 (narrow b) (all_hold 12 (λ b. all_bits 4 (narrow b)) pairs b b_low) e omega))
+
+-- The entries at both ends of the table
+pub first_small : entry 0 ≤ 7
+unfolding sines rows
+first_small = leb→le _ _ tt
+
+pub last_small : entry 65535 ≤ 7
+unfolding sines rows
+last_small = leb→le _ _ tt
+
+pub quarter_apart : (m n : ℕ)
+    → m + 16318 ≤ n
+    → n ≤ m + 16450
+    → entry (m % 65536) + entry (n % 65536) ≤ widest
+quarter_apart m n above below =
+    let b = m % 65536 / 16 in
+    let e = n / 16 - (m / 16 + 1019) in
+    let small : e < 11 = omega in
+    let place : n % 65536 / 16 ≡ (b + 1019 + e) % 4096 = omega in
+    let first = entry_under (m % 65536) omega in
+    let second : entry (n % 65536) ≤ peak ((b + 1019 + e) % 4096) =
+      subst (λ (c : ℕ). entry (n % 65536) ≤ peak c) place (entry_under (n % 65536) omega) in
+    omega only (first, second, peaks b e omega small)
