@@ -1,0 +1,418 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Proofs.Exact use Multiple-add, Multiple-neg
+from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, sub_val
+from RattleFloats.Proofs.Fractions use //_le_iff
+from RattleFloats.Proofs.Held use Held
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Proofs.Whole use of_int_exact
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+from RattleIntegers.Integer use difference, magnitude, negsuc, pos, ℤ
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use of_ℤ, zero64, ◌<?◌, ◌≤?◌, ◌⊖◌
+from Rattlecraft.Game.World use
+    Block, Box, Span, World, box_of, cell, hits, meets, slide_X, slide_Y, slide_Z, stop, touching
+from Rattlecraft.Proofs.Beyond use Held_in, Kept, whole_held
+from Rattlecraft.Proofs.Blocks use Beside, Solid, Solids, Under, edge, ground, solid
+from Rattlecraft.Proofs.Body use sum_in_range
+from Rattlecraft.Proofs.Course use one
+from Rattlecraft.Proofs.Each use All, all_map
+from Rattlecraft.Proofs.Exact use
+    Even, down_to_one, even, even_held, fine, one_held, step_even, three_even
+from Rattlecraft.Proofs.Motion use cond_all, cond_by
+from Rattlecraft.Proofs.Roof use Ground, Overhead, Roofed
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use up_to
+from Rattlecraft.Proofs.Table use both_left, both_right
+use Rattlecraft.Proofs.Units
+from Rattlecraft.Proofs.Units use at, at_held, at_mono, itself, known
+from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌-◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono, ≤_dec, ≤_trans
+from std.Bool use Bool, cond, false, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+abbrev pub Lid : Box → Type 0
+Lid b =
+    Held_in b.Y.lo
+    × Held_in b.Y.hi
+    × (nat 3 ≤ val b.Y.hi)
+    × ((val b.Y.lo ≡ nat 3) ⊎ (nat 4 ≤ val b.Y.lo))
+
+abbrev pub Piece : ℕ → Box → Type 0
+Piece gap b = Kept b × (Solid gap b ⊎ Lid b)
+
+span_kept : (gap : ℕ) (x : ℤ) → Beside gap x → Held_in (cell x).lo × Held_in (cell x).hi
+span_kept gap (negsuc n) h =
+    let fact : N.◌≤◌ (magnitude (difference 1 (suc n))) (2 ^ 25) =
+      cond_by (λ (z : ℤ). N.◌≤◌ (magnitude z) (2 ^ 25)) (RattleFloats.Support.Numbers.leb (suc n) 1)
+        (pos (N.◌-◌ 1 (suc n))) (negsuc (N.◌-◌ (suc n) 2)) (λ t. omega) λ t. omega only h in
+    (whole_held (negsuc n) (omega only h), whole_held (difference 1 (suc n)) fact)
+span_kept gap (pos n) (far, h) =
+    (whole_held (pos n) (omega only h), whole_held (pos (N.◌+◌ n 1)) (omega only h))
+
+lid_of : (k : ℕ) → N.◌<◌ k edge → (b : Box) → b.Y ≡ cell (pos (N.◌+◌ 3 k)) → Lid b
+lid_of k few b is =
+    subst
+      (λ (s : Span).
+        Held_in s.lo
+        × Held_in s.hi
+        × (nat 3 ≤ val s.hi)
+        × ((val s.lo ≡ nat 3) ⊎ (nat 4 ≤ val s.lo)))
+      (sym is) (whole_held (pos (N.◌+◌ 3 k)) (omega only few),
+        whole_held (pos (N.◌+◌ (N.◌+◌ 3 k) 1)) (omega only few),
+        subst (λ q. nat 3 ≤ q) (sym (of_int_exact (pos (N.◌+◌ (N.◌+◌ 3 k) 1)) (omega only few)).1)
+          (nat_mono _ _ omega),
+        let first : (k ≡ 0) ⊎ N.◌≤◌ 1 k = omega in
+          let bottom = (of_int_exact (pos (N.◌+◌ 3 k)) (omega only few)).1 in
+          elim first [
+            | inl none ↦
+                inl (subst (λ (j : ℕ). val (of_ℤ (pos (N.◌+◌ 3 k))) ≡ nat (N.◌+◌ 3 j)) none bottom)
+            | inr some ↦ inr (subst (λ q. nat 4 ≤ q) (sym bottom) (nat_mono _ _ (omega only some)))
+          ])
+
+pub piece : (gap : ℕ) (b : Block) → Ground gap b ⊎ Overhead b → Piece gap (box_of b)
+piece gap b (inl own) = (span_kept gap b.x own.1, inl (solid gap b own))
+piece gap b (inr (k, few, layer, own)) =
+    (span_kept 0 b.x own, inr (lid_of k few (box_of b) (subst (λ y. cell b.y ≡ cell y) layer refl)))
+
+pub low_solid : (gap : ℕ) (world : World) (a : Box)
+    → Roofed gap world
+    → IsFinite a.Y.hi
+    → val a.Y.hi ≤ nat 3
+    → Solids gap (touching world a)
+low_solid gap [] a h finite low = tt
+low_solid gap (b ∷ world) a (own, rest) finite low =
+    let more = low_solid gap world a rest finite low in
+    cond_by (Solids gap) (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
+      (λ hit. (go own hit, more)) λ _. more
+  where
+    go : Ground gap b ⊎ Overhead b → T (hits a (box_of b)) → Solid gap (box_of b)
+    go (inl own) hit = solid gap b own
+    go (inr (k, few, layer, own)) hit =
+        let tall = both_left _ (meets a.Z (cell b.z)) (both_right (meets a.X (cell b.x)) _ hit) in
+        let bottom = of_int_exact (pos (N.◌+◌ 3 k)) (omega only few) in
+        let passed = (lt_iff (of_ℤ (pos (N.◌+◌ 3 k))) a.Y.hi bottom.0.0 finite).0 (
+          subst (λ y. T ((cell y).lo <? a.Y.hi)) layer
+            (both_right (a.Y.lo <? (cell b.y).hi) _ tall)) in
+        absurd (passed
+          (lin (low & bottom.1 & nat_mono 3 (N.◌+◌ 3 k) omega) (reify atom) unfold follows in tt))
+
+abbrev pub Between : Float → Float → Type 0
+Between d e =
+    IsFinite e
+    × (𝟘 ≤ val d → (𝟘 ≤ val e) × (val e ≤ val d))
+    × (val d ≤ 𝟘 → (val d ≤ val e) × (val e ≤ 𝟘))
+
+between_all : (d e f : Float) → Between d e → Between e f → Between d f
+between_all d e f (E, up, down) (F, up_on, down_on) = (F,
+    λ h. let a = up h in let b = up_on a.0 in (b.0, ≤_trans _ _ _ b.1 a.1),
+    λ h. let a = down h in let b = down_on a.1 in (≤_trans _ _ _ a.0 b.0, b.1))
+
+pub stop_cases : (P : Float → Type 0) (a b : Span) (d : Float)
+    → (T (zero64 <? d) → T (a.hi ≤? b.lo) → T ((b.lo ⊖ a.hi) <? d) → P (b.lo ⊖ a.hi))
+    → (T (d <? zero64) → T (b.hi ≤? a.lo) → T (d <? (b.hi ⊖ a.lo)) → P (b.hi ⊖ a.lo))
+    → P d
+    → P (stop a b d)
+stop_cases P a b d ahead behind same =
+    cond_by P ((zero64 <? d) && (a.hi ≤? b.lo)) _ _
+      (λ t.
+        cond_by P ((b.lo ⊖ a.hi) <? d) (b.lo ⊖ a.hi) d
+          (λ near. ahead (both_left _ (a.hi ≤? b.lo) t) (both_right (zero64 <? d) _ t) near)
+          λ _. same)
+      λ _.
+        cond_by P ((d <? zero64) && (b.hi ≤? a.lo)) _ d
+          (λ t.
+            cond_by P (d <? (b.hi ⊖ a.lo)) (b.hi ⊖ a.lo) d
+              (λ near. behind (both_left _ (b.hi ≤? a.lo) t) (both_right (d <? zero64) _ t) near)
+              λ _. same)
+          λ _. same
+
+gone : (x y : Float)
+    → Held_in x
+    → Held_in y
+    → IsFinite (x ⊖ y) × (val (x ⊖ y) ≡ RattleFloats.Value.fl binary64 (val x - val y))
+gone x y (X, x_most, x_least) (Y, y_most, y_least) = sub_val binary64 x y X Y (
+    sum_in_range _ (lin (x_most & y_least & nat_mono 0 1 omega) (reify atom) unfold follows in tt)
+      (lin (x_least & y_most & nat_mono 0 1 omega) (reify atom) unfold follows in tt))
+
+pub stop_between : (a b : Span) (d : Float)
+    → Held_in a.lo
+    → Held_in a.hi
+    → Held_in b.lo
+    → Held_in b.hi
+    → IsFinite d
+    → Between d (stop a b d)
+stop_between a b d lo hi near far D =
+    let zero_held = at_held binary64 0 omega in
+    stop_cases (Between d) a b d
+      (λ up ahead short.
+        let (finite, is) = gone b.lo a.hi near hi in
+        let apart = (le_iff a.hi b.lo hi.0 near.0).0 ahead in
+        let least =
+          subst₂ ◌≤◌ zero_held (sym is)
+            (fl_mono binary64 (at 0) _ (lin apart (reify atom) unfold follows in tt)) in
+        let most = (lt_iff (b.lo ⊖ a.hi) d finite D).0 short in
+        (finite,
+          λ _. (lin least (reify atom) unfold follows in tt,
+            lin most (reify atom) unfold follows in tt),
+          λ down. absurd (Signs.positive d D up down)))
+      (λ down behind short.
+        let (finite, is) = gone b.hi a.lo far lo in
+        let apart = (le_iff b.hi a.lo far.0 lo.0).0 behind in
+        let most =
+          subst₂ ◌≤◌ (sym is) zero_held
+            (fl_mono binary64 _ (at 0) (lin apart (reify atom) unfold follows in tt)) in
+        let least = (lt_iff d (b.hi ⊖ a.lo) D finite).0 short in
+        (finite, λ up. absurd (Signs.negative d D down up),
+          λ _. (lin least (reify atom) unfold follows in tt,
+            lin most (reify atom) unfold follows in tt)))
+      (D, λ h. (h, itself _), λ h. (itself _, h))
+
+mod _ (P : Float → Type 0) (a : Box) where
+  pub fold_X : (near : List Box) (d : Float)
+      → All (λ b. (e : Float) → P e → P (stop a.X b.X e)) near
+      → P d
+      → P (slide_X near a d)
+  fold_X [] d each h = h
+  fold_X (b ∷ near) d (own, rest) h =
+      fold_X near _ rest (cond_all P (meets a.Y b.Y && meets a.Z b.Z) _ d (own d h) h)
+
+  pub fold_Y : (near : List Box) (d : Float)
+      → All (λ b. (e : Float) → T (meets a.X b.X) → P e → P (stop a.Y b.Y e)) near
+      → P d
+      → P (slide_Y near a d)
+  fold_Y [] d each h = h
+  fold_Y (b ∷ near) d (own, rest) h = fold_Y near _ rest (
+      cond_by P (meets a.X b.X && meets a.Z b.Z) _ d (λ t. own d (both_left _ (meets a.Z b.Z) t) h)
+        λ _. h)
+
+pub clear_sides : (near : List Box) (a : Box) (d : Float)
+    → All (λ b. meets a.Y b.Y ≡ false) near
+    → (slide_X near a d ≡ d) × (slide_Z near a d ≡ d)
+clear_sides [] a d each = (refl, refl)
+clear_sides (b ∷ near) a d (own, rest) =
+    let (x_is, z_is) = clear_sides near a d rest in
+    (subst (λ (m : Bool). slide_X near a (cond (m && meets a.Z b.Z) (stop a.X b.X d) d) ≡ d)
+        (sym own) x_is,
+      cond_by (λ e. slide_Z near a e ≡ d) (meets a.X b.X && meets a.Y b.Y) _ d
+        (λ t. absurd (subst T own (both_right (meets a.X b.X) _ t))) λ _. z_is)
+
+abbrev pub Lifted : Float → Type 0
+Lifted e = IsFinite e × Even (val e) × (at 8000 ≤ val e) × (val e ≤ at 39322)
+
+mod _ (gap : ℕ) (near : List Box) (pieces : All (Piece gap) near) (a : Box) where
+  pub toward_X :
+      (d : Float) → Held_in a.X.lo → Held_in a.X.hi → IsFinite d → Between d (slide_X near a d)
+  toward_X d lo hi D =
+      fold_X (Between d) a near d
+        (all_map (Piece gap) _
+          (λ b (kept, _) e h. between_all d e _ h (stop_between a.X b.X e lo hi kept.0 kept.1 h.0))
+          near pieces)
+        (D, λ h. (h, itself _), λ h. (itself _, h))
+
+  pub toward_Y :
+      (d : Float) → Held_in a.Y.lo → Held_in a.Y.hi → IsFinite d → Between d (slide_Y near a d)
+  toward_Y d lo hi D =
+      fold_Y (Between d) a near d
+        (all_map (Piece gap) _
+          (λ b (_, kind) e over h. between_all d e _ h (elim kind [
+            | inl (layer, _) ↦
+                subst (λ s. Between e (stop a.Y s e)) (sym layer)
+                  (stop_between a.Y ground e lo hi (whole_held (pos 0) omega)
+                    (whole_held (pos 1) omega) h.0)
+            | inr lid ↦ stop_between a.Y b.Y e lo hi lid.0 lid.1 h.0
+          ]))
+          near pieces)
+        (D, λ h. (h, itself _), λ h. (itself _, h))
+
+  abbrev pub Landed : Float → Float → Type 0
+  Landed d e = (e ≡ one ⊖ a.Y.lo) × Under gap a × (𝟙 ≤ val a.Y.lo) × (val d < val e)
+
+  abbrev Sinks : Float → Float → Type 0
+  Sinks d e = (e ≡ d) ⊎ Landed d e
+
+  pub downward : (d : Float)
+      → IsFinite a.Y.lo
+      → Held binary64 (val a.Y.lo)
+      → val a.Y.lo < nat 3
+      → IsFinite d
+      → val d ≤ 𝟘
+      → (slide_Y near a d ≡ d) ⊎ Landed d (slide_Y near a d)
+  downward d lo held low D down =
+      fold_Y (Sinks d) a near d (all_map (Piece gap) _ each near pieces) (inl refl)
+    where
+      sunk : (e : Float) → Sinks d e → IsFinite e × (val e ≤ 𝟘) × (val d ≤ val e)
+      sunk e (inl is) =
+          subst (λ v. IsFinite v × (val v ≤ 𝟘) × (val d ≤ val v)) (sym is) (D, down, itself _)
+      sunk e (inr (is, under, over, short)) =
+          let (finite, value) =
+            down_to_one a.Y.lo lo held over (lin low (reify atom) unfold follows in tt) in
+          (subst IsFinite (sym is) finite,
+            subst (λ v. val v ≤ 𝟘) (sym is) (lin (value & over) (reify atom) unfold follows in tt),
+            lin short (reify atom) unfold follows in tt)
+
+      each : (b : Box)
+          → Piece gap b
+          → (e : Float) → T (meets a.X b.X)
+          → Sinks d e
+          → Sinks d (stop a.Y b.Y e)
+      each b (kept, kind) e over h =
+          let (E, nonpos, above) = sunk e h in
+          stop_cases (Sinks d) a.Y b.Y e (λ up _ _. absurd (Signs.positive e E up nonpos))
+            (λ _ behind short. go kind behind short) h
+        where
+          go :
+              Solid gap b ⊎ Lid b
+              → T (b.Y.hi ≤? a.Y.lo)
+              → T (e <? (b.Y.hi ⊖ a.Y.lo))
+              → Sinks d (b.Y.hi ⊖ a.Y.lo)
+          go (inr lid) behind short =
+              absurd (low (≤_trans _ _ _ lid.2 ((le_iff b.Y.hi a.Y.lo lid.1.0 lo).0 behind)))
+          go (inl (layer, side)) behind short =
+              let top : b.Y.hi ≡ one = subst (λ (s : Span). s.hi ≡ one) (sym layer) refl in
+              let on : 𝟙 ≤ val a.Y.lo =
+                lin
+                  ((le_iff one a.Y.lo tt lo).0 (subst (λ v. T (v ≤? a.Y.lo)) top behind)
+                    & Signs.one_is)
+                  (reify atom) unfold follows in tt in
+              let (finite, value) =
+                down_to_one a.Y.lo lo held on (lin low (reify atom) unfold follows in tt) in
+              let (E, nonpos, above) = sunk e h in
+              let less =
+                (lt_iff e (one ⊖ a.Y.lo) E finite).0
+                  (subst (λ v. T (e <? (v ⊖ a.Y.lo))) top short) in
+              subst (λ v. Sinks d (v ⊖ a.Y.lo)) (sym top)
+                (inr (refl, (b.X, side, over), on, λ h. less (≤_trans _ _ _ h above)))
+
+  step_lifted : Lifted C.step_height
+  unfolding val
+  step_lifted =
+      let (finite, size) = known C.step_height 39322 tt in
+      (finite, step_even, (//_le_iff _ _ _ _ omega omega).1 omega, (up_to _ _ size).0)
+
+  pub upward :
+      IsFinite a.Y.hi
+      → Held binary64 (val a.Y.hi)
+      → 𝟙 ≤ val a.Y.hi
+      → val a.Y.hi ≤ at 188400
+      → Lifted (slide_Y near a C.step_height)
+  upward hi held low high =
+      fold_Y Lifted a near C.step_height (all_map (Piece gap) _ each near pieces) step_lifted
+    where
+      each : (b : Box)
+          → Piece gap b
+          → (e : Float) → T (meets a.X b.X)
+          → Lifted e
+          → Lifted (stop a.Y b.Y e)
+      each b (kept, kind) e over h =
+          let (E, whole, least, most) = h in
+          stop_cases Lifted a.Y b.Y e (λ _ ahead short. go kind ahead short)
+            (λ down _ _. absurd (
+              Signs.negative e E down
+                (lin (least & at_mono 0 8000 omega) (reify atom) unfold follows in tt)))
+            h
+        where
+          go :
+              Solid gap b ⊎ Lid b
+              → T (a.Y.hi ≤? b.Y.lo)
+              → T ((b.Y.lo ⊖ a.Y.hi) <? e)
+              → Lifted (b.Y.lo ⊖ a.Y.hi)
+          go (inl (layer, side)) ahead short =
+              let under =
+                (le_iff a.Y.hi zero64 hi tt).0
+                  (subst (λ (s : Span). T (a.Y.hi ≤? s.lo)) layer ahead) in
+              absurd (below_one
+                (lin (under & low & Signs.zero_is) (reify atom) unfold follows in tt))
+            where
+              below_one : 𝟘 < 𝟙
+              below_one = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+          go (inr (bottom, top, _, level)) ahead short =
+              let (E, whole, least, most) = h in
+              let held_hi : Held_in a.Y.hi = (hi,
+                lin (high & nat_mono 0 1 omega) (reify atom) unfold follows in tt,
+                lin (low & nat_mono 0 1 omega) (reify atom) unfold follows in tt) in
+              let (finite, is) = gone b.Y.lo a.Y.hi bottom held_hi in
+              let less = (lt_iff (b.Y.lo ⊖ a.Y.hi) e finite E).0 short in
+              let not_one : ¬ 𝟙 ≤ val (b.Y.lo ⊖ a.Y.hi) = λ far.
+                less (lin (far & most & nat_mono 0 1 omega) (reify atom) unfold follows in tt) in
+              let reaches : 𝟙 ≤ val b.Y.lo - val a.Y.hi → 𝟙 ≤ val (b.Y.lo ⊖ a.Y.hi) =
+                λ far. subst₂ ◌≤◌ one_held (sym is) (fl_mono binary64 𝟙 _ far) in
+              elim level [
+                | inr high_up ↦ absurd (not_one (reaches
+                      (lin (high_up & high) (reify atom) unfold follows in tt)))
+                | inl three ↦
+                    let far : 𝟙 ≤ val a.Y.hi - nat 1 = elim (≤_dec (nat 2) (val a.Y.hi)) [
+                      | inl h ↦ lin h (reify atom) unfold follows in tt
+                      | inr h ↦ absurd (not_one (reaches
+                            (lin (three & h) (reify atom) unfold follows in tt)))
+                    ] in
+                    let (p, n, parts) =
+                      Multiple-add binary64 fine _ _ three_even
+                        (Multiple-neg binary64 fine _ (even _ held low)) in
+                    let whole_gap : Even (val b.Y.lo - val a.Y.hi) =
+                      (p, n, lin (parts & three) (reify atom) unfold follows in tt) in
+                    let exact =
+                      is
+                      ∙ even_held _ whole_gap (lin (three & far) (reify atom) unfold follows in tt)
+                          (lin (three & high) (reify atom) unfold follows in tt) in
+                    (finite, subst Even (sym exact) whole_gap,
+                      lin (exact & three & high) (reify atom) unfold follows in tt,
+                      lin (less & most) (reify atom) unfold follows in tt)
+              ]
+
+  pub free_fall : (d : Float)
+      → IsFinite a.Y.lo
+      → val a.Y.lo ≤ at 65000
+      → IsFinite d
+      → val d ≤ 𝟘
+      → slide_Y near a d ≡ d
+  free_fall d lo low D down =
+      fold_Y (λ e. e ≡ d) a near d (all_map (Piece gap) _ each near pieces) refl
+    where
+      too_low : (top : Float) → IsFinite top → 𝟙 ≤ val top → ¬ T (top ≤? a.Y.lo)
+      too_low top finite high t = absurd (under (
+            lin ((le_iff top a.Y.lo finite lo).0 t & high & low & Units.at_one) (reify atom)
+              unfold follows in tt))
+        where
+          under : at 65000 < at 65536
+          under = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+      each : (b : Box) → Piece gap b → (e : Float) → T (meets a.X b.X) → e ≡ d → stop a.Y b.Y e ≡ d
+      each b (kept, kind) e over is =
+          stop_cases (λ v. v ≡ d) a.Y b.Y e
+            (λ up _ _. absurd (Signs.positive d D (subst (λ v. T (zero64 <? v)) is up) down))
+            (λ _ behind _. absurd (go kind behind)) is
+        where
+          go : Solid gap b ⊎ Lid b → ¬ T (b.Y.hi ≤? a.Y.lo)
+          go (inl (layer, side)) behind =
+              too_low one tt (lin Signs.one_is (reify atom) unfold follows in tt)
+                (subst (λ (s : Span). T (s.hi ≤? a.Y.lo)) layer behind)
+          go (inr lid) behind =
+              too_low b.Y.hi lid.1.0
+                (lin (lid.2 & nat_mono 0 1 omega) (reify atom) unfold follows in tt) behind
+
+  pub level_clear : (d : Float)
+      → IsFinite a.Y.lo
+      → IsFinite a.Y.hi
+      → 𝟙 ≤ val a.Y.lo
+      → val a.Y.hi ≤ nat 3
+      → (slide_X near a d ≡ d) × (slide_Z near a d ≡ d)
+  level_clear d lo hi over under =
+      clear_sides near a d (all_map (Piece gap) _ (λ b (kept, kind). apart b kind) near pieces)
+    where
+      apart : (b : Box) → Solid gap b ⊎ Lid b → meets a.Y b.Y ≡ false
+      apart b (inl (layer, side)) =
+          subst (λ s. meets a.Y s ≡ false) (sym layer)
+            (Signs.is_false _ λ t.
+              (lt_iff a.Y.lo one lo tt).0 (both_left _ (ground.lo <? a.Y.hi) t)
+                (lin (over & Signs.one_is) (reify atom) unfold follows in tt))
+      apart b (inr (bottom, _, _, level)) = Signs.is_false _ λ t.
+          (lt_iff b.Y.lo a.Y.hi bottom.0 hi).0 (both_right (a.Y.lo <? b.Y.hi) _ t) (elim level [
+            | inl three ↦ lin (three & under) (reify atom) unfold follows in tt
+            | inr four ↦ lin (four & under) (reify atom) unfold follows in tt
+          ])

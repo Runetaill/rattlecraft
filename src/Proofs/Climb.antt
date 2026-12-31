@@ -1,0 +1,158 @@
+from Prim.Native.Nat use ℕ
+from RattleFloats.Ieee use Float, binary64, neg
+from RattleFloats.Proofs.FloatOps use eq_iff, neg_val
+from RattleFloats.Proofs.Held use Held
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌
+from Rattlecraft.Game.Tick use Player, Way, distance, slide, stepped, straight, swept, way
+from Rattlecraft.Game.World use Box, World, shift, slide_Y, slide_Z, sweep, touching
+from Rattlecraft.Proofs.Beyond use Held_in, way_keeps
+from Rattlecraft.Proofs.Each use All, all_near
+from Rattlecraft.Proofs.Exact use down_to_one, sum_held, up_and_down
+from Rattlecraft.Proofs.Lids use
+    Between, Lifted, Piece, downward, level_clear, piece, toward_X, upward
+from Rattlecraft.Proofs.Motion use cond_all, cond_by
+from Rattlecraft.Proofs.Roof use Ground, Overhead, Roofed
+from Rattlecraft.Proofs.Units use at
+from Rattlecraft.Proofs.Ways use same_self, way_to
+from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+mod _ (gap : ℕ) (world : World) (roofed : Roofed gap world) (p : Player) (x d z : Float) where
+  abbrev pub b : Box
+  b = p.box
+
+  abbrev pub near : List Box
+  near = touching world (swept b x d z)
+
+  abbrev pub over : List Box
+  over = touching world (swept b x C.step_height z)
+
+  pub pieces : (a : Box) → All (Piece gap) (touching world a)
+  pieces a = all_near (Piece gap) (λ c. Ground gap c ⊎ Overhead c) world a (piece gap) roofed
+
+  abbrev pub first : Way
+  first = straight world b x d z
+
+  abbrev pub second : Way
+  second = stepped world b x z
+
+  abbrev pub Steps : Type 0
+  Steps = T (
+      (p.on_ground || (differ d first.y && (d <? zero64)))
+      && (differ x first.x || differ z first.z))
+
+  pub split : (P : Way → Type 0) → P first → (Steps → P second) → P (way world p x d z)
+  split P plain climbed =
+      cond_by P
+        ((p.on_ground || (differ d first.y && (d <? zero64)))
+          && (differ x first.x || differ z first.z))
+        (cond (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second) first
+        (λ t.
+          cond_all P (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second
+            plain (climbed t))
+        λ _. plain
+
+  pub toward : Held_in b.X.lo → Held_in b.X.hi → IsFinite x → Between x (way world p x d z).x
+  toward lo hi X = way_keeps (Between x) world p x d z λ a up.
+      toward_X gap (touching world a) (pieces a) (record { X = b.X; Y = shift b.Y up; Z = b.Z }) x
+        lo hi X
+
+  pub lands_flat :
+      IsFinite x
+      → IsFinite z
+      → 𝟙 ≤ val (b.Y.lo ⊕ first.y)
+      → IsFinite (b.Y.lo ⊕ first.y)
+      → IsFinite (b.Y.hi ⊕ first.y)
+      → val (b.Y.hi ⊕ first.y) ≤ nat 3
+      → way world p x d z ≡ way_to zero64 x first.y z
+  lands_flat X Z over_floor lo hi under_roof =
+      let e = first.y in
+      let level = shift b.Y e in
+      let far =
+        (level_clear gap near (pieces (swept b x d z)) (record { X = b.X; Y = level; Z = b.Z }) x lo
+          hi over_floor under_roof).0 in
+      let side : slide_Z near (record { X = shift b.X first.x; Y = level; Z = b.Z }) z ≡ z =
+        (level_clear gap near (pieces (swept b x d z))
+          (record { X = shift b.X first.x; Y = level; Z = b.Z }) z lo hi over_floor under_roof).1 in
+      let first_is : first ≡ way_to zero64 x e z = ap₂ (λ u v. way_to zero64 u e v) far side in
+      let same : (differ x first.x || differ z first.z) ≡ false =
+        subst₂ (λ u v. (differ x u || differ z v) ≡ false) (sym far) (sym side)
+          (subst₂ (λ (u v : Bool). (u || v) ≡ false) (sym (same_self x X)) (sym (same_self z Z))
+            refl) in
+      split (λ w. w ≡ way_to zero64 x e z) first_is
+        λ t. absurd (
+          subst T same (
+            Rattlecraft.Proofs.Table.both_right (p.on_ground || (differ d first.y && (d <? zero64)))
+              _ t))
+
+  pub climbs :
+      IsFinite b.Y.lo
+      → val b.Y.lo ≡ 𝟙
+      → IsFinite b.Y.hi
+      → Held binary64 (val b.Y.hi)
+      → 𝟙 ≤ val b.Y.hi
+      → val b.Y.hi ≤ at 188400
+      → Lifted second.up
+        × IsFinite second.y
+        × (val second.y ≡ val (neg second.up))
+        × IsFinite ((b.Y.lo ⊕ second.up) ⊕ second.y)
+        × (val ((b.Y.lo ⊕ second.up) ⊕ second.y) ≡ 𝟙)
+  climbs lo lo_is hi held low high =
+      let every = pieces (swept b x C.step_height z) in
+      let wide_box : Box = record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z } in
+      let wide = slide_Y over wide_box C.step_height in
+      let own = slide_Y over b C.step_height in
+      let lifted : Lifted second.up =
+        cond_all Lifted (distance (slide over b own x z) <? distance (slide over b wide x z)) wide
+          own (upward gap over every wide_box hi held low high)
+          (upward gap over every b hi held low high) in
+      let u = second.up in
+      let (U, whole, least, most) = lifted in
+      let least_zero : 𝟘 ≤ val u =
+        lin (least & Rattlecraft.Proofs.Units.at_nonneg 8000) (reify atom) unfold follows in tt in
+      let most_one : val u ≤ 𝟙 =
+        lin (most & nat_mono 0 1 omega) (reify atom) unfold follows in tt in
+      let (minus, neg_is) = neg_val u U in
+      let back = up_and_down b.Y.lo u (neg u) lo lo_is U whole least_zero most_one minus neg_is in
+      let raised = back.0.0 in
+      let lifted_is = back.0.1 in
+      let one_most = nat_mono 0 1 omega in
+      let raised_held =
+        sum_held b.Y.lo u lo U (lin (lo_is & most_one & one_most) (reify atom) unfold follows in tt)
+          (lin (lo_is & least_zero & one_most) (reify atom) unfold follows in tt) in
+      let end : Box = record { X = shift b.X second.x; Y = shift b.Y u; Z = shift b.Z second.z } in
+      let y_facts : IsFinite second.y × (val second.y ≡ val (neg u)) =
+        elim (downward gap over every end (neg u) raised raised_held
+          (λ far. too_tall (lin (far & lifted_is & most_one) (reify atom) unfold follows in tt))
+          minus (lin (neg_is & least_zero) (reify atom) unfold follows in tt)) [
+            | inl free ↦ (subst IsFinite (sym free) minus, ap val free)
+            | inr (is, under, on, short) ↦
+                let (finite, value) =
+                  down_to_one (b.Y.lo ⊕ u) raised raised_held
+                    (lin (lifted_is & least_zero) (reify atom) unfold follows in tt)
+                    (lin (lifted_is & most_one & one_most) (reify atom) unfold follows in tt) in
+                (subst IsFinite (sym is) finite,
+                  ap val is ∙ lin (value & lifted_is & neg_is) (reify atom) unfold follows in tt)
+          ] in
+      let final =
+        up_and_down b.Y.lo u second.y lo lo_is U whole least_zero most_one y_facts.0
+          (y_facts.1 ∙ neg_is) in
+      (lifted, y_facts.0, y_facts.1, final.1.0, final.1.1)
+    where
+      too_tall : nat 2 < nat 3
+      too_tall = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+pub unlike : (x y : Float) → IsFinite x → IsFinite y → ¬ (val x ≡ val y) → T (differ x y)
+unlike x y X Y apart = go (RattleIeee.Compare.eq x y) λ t. apart ((eq_iff x y X Y).0 t)
+  where
+    go : (b : Bool) → ¬ T b → T (std.Bool.not b)
+    go true h = h tt
+    go false h = tt

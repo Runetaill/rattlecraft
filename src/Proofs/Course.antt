@@ -93,11 +93,11 @@ bounded landed k =
     leb (course landed k).0 286200
     && (leb (course landed k).1 30000 && leb 3277 (course landed k).1)
 
-every : ℕ → (ℕ → Bool) → Bool
+unfoldable pub every : ℕ → (ℕ → Bool) → Bool
 every zero f = true
 every (suc n) f = f n && every n f
 
-every_holds : (n : ℕ) (f : ℕ → Bool) → T (every n f) → (k : ℕ) → N.◌<◌ k n → T (f k)
+pub every_holds : (n : ℕ) (f : ℕ → Bool) → T (every n f) → (k : ℕ) → N.◌<◌ k n → T (f k)
 unfolding every
 every_holds zero f h k less = absurd (omega only less)
 every_holds (suc n) f h k less =

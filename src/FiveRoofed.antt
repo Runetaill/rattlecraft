@@ -1,0 +1,114 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ◌^◌
+from RattleFloats.Ieee use binary64
+from RattleFloats.Proofs.Exact use fl-val
+from RattleFloats.Proofs.FloatOps use le_iff
+from RattleFloats.Solve.Rat use atom, follows, lin
+from RattleFloats.Value use val
+from RattleIntegers.Integer use negsuc, pos
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+from Rattlecraft.FiveBlocks use Crossed, Rested, count
+from Rattlecraft.Game.Java use f32, of_ℤ
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Input, Player, play
+from Rattlecraft.Game.World use World
+from Rattlecraft.Proofs.Roof use Roofed, Upright
+from Rattlecraft.Proofs.Sizes use up_to
+from Rattlecraft.Proofs.Units use known
+from Rattlecraft.Replay.Compare use block, standing
+from reals.Rational.Rat use nat, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg
+from std.Bool use false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use refl, subst, ◌≡◌
+
+floor : World
+floor = [ block (negsuc 2) (pos 0) (pos 0), block (negsuc 1) (pos 0) (pos 0),
+    block (negsuc 0) (pos 0) (pos 0), block (negsuc 2) (pos 3) (pos 0),
+    block (negsuc 1) (pos 3) (pos 0), block (negsuc 0) (pos 3) (pos 0),
+    block (pos 5) (pos 0) (pos 0), block (pos 6) (pos 0) (pos 0) ]
+
+start : Player
+start =
+    standing 13837000232648310784 4607182418800017408 4596373779264831488 13835649152706412544
+      4613487458170961920 4605380979056443392
+
+leap : Input
+leap = record {
+  forward = true;
+  back = false;
+  left = false;
+  right = false;
+  jump = true;
+  sneak = false;
+  sprint = true;
+  yaw = f32 3266576384;
+}
+
+glide : Input
+glide = record {
+  forward = true;
+  back = false;
+  left = true;
+  right = false;
+  jump = false;
+  sneak = false;
+  sprint = true;
+  yaw = f32 3258187776;
+}
+
+keys : List Input
+keys = [ leap, glide, glide, leap, glide, glide, leap, glide, glide, leap, glide, glide, glide,
+    glide, glide, glide, glide, glide, glide, glide, glide ]
+
+end : Player
+end = play sines floor start keys
+
+is_floor : Roofed 5 floor
+unfolding floor
+is_floor = (inl (refl, omega), (inl (refl, omega), (inl (refl, omega), (inr (0, omega, refl, omega),
+    (inr (0, omega, refl, omega), (inr (0, omega, refl, omega), (inl (refl, (omega, omega)),
+    (inl (refl, (omega, omega)), tt))))))))
+
+upright : Upright start
+unfolding start RattleFloats.Ieee.fits
+upright = (fl-val binary64 start.box.Y.hi tt tt, (up_to _ _ (known start.box.Y.hi 183501 tt).1).0)
+
+rested : Rested start
+unfolding start val
+rested = record {
+  stands = refl;
+  on_top = refl;
+  still_x = refl;
+  still_y = refl;
+  still_z = refl;
+  pushing = inl refl;
+  west = tt;
+  east = tt;
+  head = tt;
+  ordered = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+  narrow = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+  upright = (lin (//_nonneg 1 1) (reify atom) unfold follows in tt,
+      lin (//_nonneg 1 1) (reify atom) unfold follows in tt);
+  near = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+  close = lin (//_nonneg 1 1) (reify atom) unfold follows in tt;
+}
+
+five_is : val (of_ℤ (pos 5)) ≡ nat 5
+unfolding val
+five_is = refl
+
+crosses : Crossed 5 end
+unfolding end floor start leap glide keys sines Rattlecraft.Game.SineTable.rows
+crosses = (refl,
+    subst (λ q. q ≤ val end.box.X.hi) five_is ((le_iff (of_ℤ (pos 5)) end.box.X.hi tt tt).0 tt))
+
+pub five_roofed :
+    (world : World) × Roofed 5 world
+    × (p : Player) × Rested p
+    × Upright p
+    × (inputs : List Input) × N.◌≤◌ (count inputs) (2 ^ 22)
+    × Crossed 5 (play sines world p inputs)
+unfolding end keys
+five_roofed = (floor, is_floor, start, rested, upright, keys, leb→le _ _ tt, crosses)

@@ -1,0 +1,26 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+from RattleFloats.Ieee use binary64
+from RattleFloats.Proofs.Held use Held
+from RattleFloats.Value use val
+from RattleIntegers.Integer use pos
+from Rattlecraft.Game.Tick use Player
+from Rattlecraft.Game.World use Block, World
+from Rattlecraft.Proofs.Blocks use Beside, edge
+from Rattlecraft.Proofs.Each use Each
+from Rattlecraft.Proofs.Units use at
+from reals.Rational.Rat use ◌≤◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub Ground : ℕ → Block → Type 0
+Ground gap b = (b.y ≡ pos 0) × Beside gap b.x
+
+abbrev pub Overhead : Block → Type 0
+Overhead b = (k : ℕ) × N.◌<◌ k edge × (b.y ≡ pos (N.◌+◌ 3 k)) × Beside 0 b.x
+
+abbrev pub Roofed : ℕ → World → Type 0
+Roofed gap = Each λ b. Ground gap b ⊎ Overhead b
+
+abbrev pub Upright : Player → Type 0
+Upright p = Held binary64 (val p.box.Y.hi) × (val p.box.Y.hi ≤ at 183501)

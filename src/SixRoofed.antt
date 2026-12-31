@@ -1,0 +1,80 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Ieee use binary64
+from RattleFloats.Proofs.Held use Held
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, val
+from Rattlecraft.FiveBlocks use Crossed, Rested, both_ways, count
+from Rattlecraft.Game.Java use zero64
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Input, Player, play, tick
+from Rattlecraft.Game.World use World
+from Rattlecraft.Proofs.Body use ticks
+from Rattlecraft.Proofs.Cover use Stands, floor_at
+from Rattlecraft.Proofs.Exact use one_held
+from Rattlecraft.Proofs.Motion use cond_all, looser
+from Rattlecraft.Proofs.Roof use Roofed, Upright
+from Rattlecraft.Proofs.Shelter use Covered, covered_tick
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use Within
+from Rattlecraft.Proofs.Steps use short
+from Rattlecraft.Proofs.Units use at, at_mono, known
+from reals.Rational.Rat use nat, 𝟙, ◌<◌
+from reals.Rational.RatLaws use nat_mono
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+begins : (p : Player) → Rested p → Upright p → Stands 0 false p
+begins p r (held, short_enough) =
+    let still : (v : _) → v ≡ zero64 → Within (at 18110) v =
+      λ v e. subst (Within (at 18110)) (sym e) (looser zero64 omega (known zero64 0 tt)) in
+    let top_is : val p.box.Y.lo ≡ 𝟙 = ap val r.on_top ∙ Signs.one_is in
+    let lo_finite : IsFinite p.box.Y.lo = subst IsFinite (sym r.on_top) tt in
+    let one_most = nat_mono 0 1 omega in
+    (r.stands, r.still_y, top_is, (r.pushing, (still p.vx r.still_x, still p.vz r.still_z), (r.west,
+        r.east, r.ordered, lin r.narrow (reify atom) unfold follows in tt,
+        lin r.close (reify atom) unfold follows in tt,
+        lin r.near (reify atom) unfold follows in tt),
+      ((lo_finite, r.head, r.upright.0,
+          lin (short_enough & top_is) (reify atom) unfold follows in tt,
+          lin (top_is & one_most) (reify atom) unfold follows in tt,
+          lin (top_is & one_most) (reify atom) unfold follows in tt),
+        subst (Held binary64) (sym top_is) one_held, held),
+      (lo_finite, r.head, r.upright.0, r.upright.1,
+      lin (top_is & one_most) (reify atom) unfold follows in tt)))
+
+plays : (world : World)
+    → Roofed 6 world
+    → (inputs : List Input) (n : ℕ) (p : Player) → N.◌≤◌ (N.◌+◌ n (count inputs)) ticks
+    → Covered n p
+    → (k : ℕ) × N.◌≤◌ k ticks × Covered k (play sines world p inputs)
+plays world roofed [] n p few phase = (n, omega only few, phase)
+plays world roofed (i ∷ inputs) n p few phase =
+    plays world roofed inputs (N.◌+◌ n 1) (tick sines world p i) (omega only few)
+      (covered_tick world roofed n p i (omega only few) phase)
+
+stays : (k : ℕ) (p : Player) → N.◌≤◌ k ticks → Covered k p → ¬ Crossed 6 p
+stays k p few (inr (inr fallen)) (stood, far) = both_ways p fallen.0 stood
+stays k p few (inr (inl (j, less, soars))) (stood, far) = both_ways p soars.0 stood
+stays k p few (inl (landed, stands)) (stood, far) =
+    let (lo, hi, order, wide, back, on) = stands.3.2 in
+    let low : N.◌≤◌ (floor_at landed).0 33170 =
+      cond_all (λ (q : ℕ × ℕ). N.◌≤◌ q.0 33170) landed (26980, 24600) (33170, 18110) omega omega in
+    before_far
+      (lin (wide & short k few & on & at_mono _ _ low & far) (reify atom) unfold follows in tt)
+  where
+    before_far : nat 2 < nat 6
+    before_far = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+pub six_roofed : (world : World)
+    → Roofed 6 world
+    → (p : Player) → Rested p
+    → Upright p
+    → (inputs : List Input) → N.◌≤◌ (count inputs) (2 ^ 22)
+    → ¬ Crossed 6 (play sines world p inputs)
+six_roofed world roofed p rested upright inputs few =
+    let (k, low, phase) =
+      plays world roofed inputs 0 p (omega only few) (inl (false, begins p rested upright)) in
+    stays k (play sines world p inputs) low phase

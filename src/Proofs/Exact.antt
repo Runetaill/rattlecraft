@@ -1,0 +1,324 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64, low
+from RattleFloats.Proofs.Exact use Multiple, Multiple-add, Multiple-neg, fl-fl
+from RattleFloats.Proofs.FloatOps use abs_val, lt_iff, mul_val, sub_val
+from RattleFloats.Proofs.Fractions use //_same, nat-mul-//
+from RattleFloats.Proofs.Held use
+    Held, Held-neg, Held-of_Multiple, Multiple_above, abs_cases, full, half
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
+from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Value use IsFinite, fl, step, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use zero64, ◌<?◌, ◌⊕◌, ◌⊖◌
+from Rattlecraft.Game.Tick use settle
+from Rattlecraft.Proofs.Body use sum_in_range, value
+from Rattlecraft.Proofs.Course use fallen_speed, one
+from Rattlecraft.Proofs.Motion use cond_by
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use up_to
+use Rattlecraft.Proofs.Units
+from Rattlecraft.Proofs.Units use at, at-add, at_held, at_mono, known
+from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat-mul, nat_mono, ℚ_algebra, ≤_dec
+from reals.Solver.Order use abs-≤
+from std.Bool use false
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+abbrev pub fine : ℕ
+fine = N.◌-◌ (low binary64) 52
+
+fine_is : nat (2 ^ 52) * step binary64 fine ≡ 𝟙
+fine_is = nat-mul-// (2 ^ 52) _ _ ∙ //_same _ _ _ _ (pow_pos (low binary64)) omega omega
+
+abbrev pub Even : ℚ → Type 0
+Even q = Multiple binary64 fine q
+
+pub one_even : Even 𝟙
+one_even = (2 ^ 52, 0, lin fine_is (reify atom) unfold follows in tt)
+
+pub three_even : Even (nat 3)
+three_even = (N.◌*◌ 3 (2 ^ 52), 0,
+    lin (fine_is & nat-mul 3 (2 ^ 52) & multiple (nat 3) fine_is) (reify atom) unfold follows in tt)
+
+pub even : (q : ℚ) → Held binary64 q → 𝟙 ≤ q → Even q
+even q held h =
+    let half_is : half binary64 * step binary64 fine ≡ 𝟙 = fine_is in
+    Multiple_above binary64 fine q held
+      (lin (half_is & h & reals.Solver.Order.≤-abs ℚ_algebra q) (reify atom) unfold follows in tt)
+
+pub even_held : (q : ℚ) → Even q → q ≤ nat 2 → neg q ≤ nat 2 → Held binary64 q
+even_held q whole over under =
+    let full_is : full binary64 * step binary64 fine ≡ nat 2 =
+      lin (fine_is & multiple (step binary64 fine) (RattleFloats.Proofs.Held.full_is binary64))
+        (reify atom) unfold follows in tt in
+    Held-of_Multiple binary64 fine q whole
+      (lin (full_is & abs-≤ ℚ_algebra q _ over under) (reify atom) unfold follows in tt)
+
+pub one_held : Held binary64 𝟙
+one_held =
+    even_held 𝟙 one_even (lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt)
+      (lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt)
+
+abbrev step_parts : ℕ
+step_parts = N.◌*◌ 10066330 (2 ^ 28)
+
+pub step_even : Even (val C.step_height)
+unfolding val
+step_even = (step_parts, 0,
+    lin
+      (nat-mul-// step_parts (2 ^ fine) (2 ^ low binary64)
+        & //_same (N.◌*◌ 10066330 1) (2 ^ 24) (N.◌*◌ step_parts (2 ^ fine)) (2 ^ low binary64) omega
+            (pow_pos (low binary64)) omega)
+      (reify atom) unfold follows in tt)
+
+near_range : (q : ℚ) → q ≤ nat 64 → neg q ≤ nat 64 → RattleFloats.Proofs.FloatOps.InRange binary64 q
+near_range q over under =
+    let big = nat_mono 64 (2 ^ 60) omega in
+    sum_in_range q (lin (over & big) (reify atom) unfold follows in tt)
+      (lin (under & big) (reify atom) unfold follows in tt)
+
+pub down_to_one : (y : Float)
+    → IsFinite y
+    → Held binary64 (val y)
+    → 𝟙 ≤ val y
+    → val y ≤ nat 3
+    → IsFinite (one ⊖ y) × (val (one ⊖ y) ≡ 𝟙 - val y)
+down_to_one y Y held low high =
+    let gone = sub_val binary64 one y tt Y (
+      near_range _ (lin (low & Signs.one_is) (reify atom) unfold follows in tt)
+        (lin (high & Signs.one_is) (reify atom) unfold follows in tt)) in
+    let (p, n, is) =
+      Multiple-add binary64 fine 𝟙 (neg (val y)) one_even
+        (Multiple-neg binary64 fine _ (even _ held low)) in
+    let whole : Even (val one - val y) =
+      (p, n, lin (is & Signs.one_is) (reify atom) unfold follows in tt) in
+    (gone.0,
+      lin
+        (gone.1
+          & even_held _ whole (lin (low & Signs.one_is) (reify atom) unfold follows in tt)
+              (lin (high & Signs.one_is) (reify atom) unfold follows in tt)
+          & Signs.one_is)
+        (reify atom) unfold follows in tt)
+
+pub sum_of : (x y : Float)
+    → IsFinite x
+    → IsFinite y
+    → val x + val y ≤ nat 64
+    → neg (val x + val y) ≤ nat 64
+    → IsFinite (x ⊕ y) × (val (x ⊕ y) ≡ fl binary64 (val x + val y))
+sum_of x y X Y over under =
+    let big = nat_mono 64 (2 ^ 60) omega in
+    value x y X Y (lin (over & big) (reify atom) unfold follows in tt)
+      (lin (under & big) (reify atom) unfold follows in tt)
+
+pub sum_held : (x y : Float)
+    → IsFinite x
+    → IsFinite y
+    → val x + val y ≤ nat 64
+    → neg (val x + val y) ≤ nat 64
+    → Held binary64 (val (x ⊕ y))
+sum_held x y X Y over under =
+    let is = (sum_of x y X Y over under).1 in subst (Held binary64) (sym is) (fl-fl binary64 _)
+
+pub same_height : (y : Float)
+    → IsFinite y
+    → Held binary64 (val y)
+    → val y ≤ nat 64
+    → neg (val y) ≤ nat 64
+    → IsFinite (y ⊕ zero64) × (val (y ⊕ zero64) ≡ val y)
+same_height y Y held over under =
+    let none = Signs.zero_is in
+    let r =
+      sum_of y zero64 Y tt (lin (over & none) (reify atom) unfold follows in tt)
+        (lin (under & none) (reify atom) unfold follows in tt) in
+    let same : val y + val zero64 ≡ val y = lin none (reify atom) unfold follows in tt in
+    (r.0, r.1 ∙ subst (λ q. fl binary64 q ≡ val y) (sym same) held)
+
+pub up_and_down : (y up down : Float)
+    → IsFinite y
+    → val y ≡ 𝟙
+    → IsFinite up
+    → Even (val up)
+    → 𝟘 ≤ val up
+    → val up ≤ 𝟙
+    → IsFinite down
+    → val down ≡ neg (val up)
+    → (IsFinite (y ⊕ up) × (val (y ⊕ up) ≡ 𝟙 + val up))
+      × (IsFinite ((y ⊕ up) ⊕ down) × (val ((y ⊕ up) ⊕ down) ≡ 𝟙))
+up_and_down y up down Y y_is Up whole low high Down down_is =
+    let first =
+      sum_of y up Y Up (lin (y_is & high) (reify atom) unfold follows in tt)
+        (lin (y_is & low) (reify atom) unfold follows in tt) in
+    let held =
+      even_held (𝟙 + val up) (Multiple-add binary64 fine 𝟙 (val up) one_even whole)
+        (lin high (reify atom) unfold follows in tt) (lin low (reify atom) unfold follows in tt) in
+    let total : val y + val up ≡ 𝟙 + val up = lin y_is (reify atom) unfold follows in tt in
+    let lifted = first.1 ∙ subst (λ q. fl binary64 q ≡ 𝟙 + val up) (sym total) held in
+    let second =
+      sum_of (y ⊕ up) down first.0 Down (lin (lifted & down_is) (reify atom) unfold follows in tt)
+        (lin (lifted & down_is) (reify atom) unfold follows in tt) in
+    let back : val (y ⊕ up) + val down ≡ 𝟙 =
+      lin (lifted & down_is) (reify atom) unfold follows in tt in
+    ((first.0, lifted), (second.0, second.1 ∙ subst (λ q. fl binary64 q ≡ 𝟙) (sym back) one_held))
+
+least_is : (IsFinite C.least_motion) × (𝟘 < val C.least_motion)
+least_is = (tt, Signs.positive C.least_motion tt tt)
+
+is_small : (v : Float)
+    → IsFinite v
+    → T (RattleIeee.Float.with_sign false v <? C.least_motion)
+    → (val v < val C.least_motion) × (neg (val v) < val C.least_motion)
+is_small v V t =
+    let (finite, is) = abs_val v V in
+    let under = (lt_iff _ C.least_motion finite tt).0 t in
+    let (up, down) = up_to (val v) (abs (val v)) (Units.itself _) in
+    (lin (under & is & up) (reify atom) unfold follows in tt,
+      lin (under & is & down) (reify atom) unfold follows in tt)
+
+big_size : (v : Float)
+    → IsFinite v
+    → ¬ T (RattleIeee.Float.with_sign false v <? C.least_motion)
+    → (val C.least_motion ≤ val v) ⊎ (val C.least_motion ≤ neg (val v))
+big_size v V t =
+    let (finite, is) = abs_val v V in
+    let far : val C.least_motion ≤ abs (val v) = elim (≤_dec (val C.least_motion) (abs (val v))) [
+      | inl h ↦ h
+      | inr h ↦ absurd (t (
+            (lt_iff _ C.least_motion finite tt).1 (subst (λ q. q < val C.least_motion) (sym is) h)))
+    ] in
+    elim (abs_cases (val v)) [
+      | inl (up, same) ↦ inl (subst (λ q. val C.least_motion ≤ q) same far)
+      | inr (down, same) ↦ inr (subst (λ q. val C.least_motion ≤ q) same far)
+    ]
+
+is_large : (v : Float)
+    → IsFinite v
+    → ¬ T (RattleIeee.Float.with_sign false v <? C.least_motion)
+    → 𝟘 ≤ val v
+    → val C.least_motion ≤ val v
+is_large v V t positive = elim (big_size v V t) [
+  | inl h ↦ h
+  | inr h ↦ absurd (least_is.1 (lin (h & positive) (reify atom) unfold follows in tt))
+]
+
+pub settle_under :
+    (v s : Float) → IsFinite v → IsFinite s → val v ≤ val s → val (settle v) ≤ val (settle s)
+settle_under v s V S h =
+    cond_by (λ r. val r ≤ val (settle s)) _ zero64 v
+      (λ small_v.
+        cond_by (λ r. val zero64 ≤ val r) _ zero64 s (λ _. Units.itself _)
+          λ big_s. elim (≤_dec 𝟘 (val s)) [
+            | inl up ↦ lin (up & Signs.zero_is) (reify atom) unfold follows in tt
+            | inr down ↦
+                let small = is_small v V small_v in
+                let away = big_size s S big_s in
+                absurd (elim away [
+                  | inl far ↦ down (lin (far & least_is.1) (reify atom) unfold follows in tt)
+                  | inr far ↦ small.1 (lin (far & h) (reify atom) unfold follows in tt)
+                ])
+          ])
+      λ big_v.
+        cond_by (λ r. val v ≤ val r) _ zero64 s
+          (λ small_s. elim (≤_dec (val v) 𝟘) [
+            | inl down ↦ lin (down & Signs.zero_is) (reify atom) unfold follows in tt
+            | inr up ↦
+                let small = is_small s S small_s in
+                let far = is_large v V big_v (lin up (reify atom) unfold follows in tt) in
+                absurd (small.0 (lin (far & h) (reify atom) unfold follows in tt))
+          ])
+          λ _. h
+
+pub sum_most : (x y a b : Float)
+    → IsFinite x
+    → IsFinite y
+    → IsFinite a
+    → IsFinite b
+    → val a + val b ≤ nat (2 ^ 60)
+    → neg (val x + val y) ≤ nat (2 ^ 60)
+    → val x ≤ val a
+    → val y ≤ val b
+    → val (x ⊕ y) ≤ val (a ⊕ b)
+sum_most x y a b X Y A B over under first second =
+    let small =
+      value x y X Y (lin (over & first & second) (reify atom) unfold follows in tt) under in
+    let large =
+      value a b A B over (lin (under & first & second) (reify atom) unfold follows in tt) in
+    subst₂ ◌≤◌ (sym small.1) (sym large.1)
+      (fl_mono binary64 _ _ (lin (first & second) (reify atom) unfold follows in tt))
+
+pub falls_under : (v s : Float) (c : ℕ)
+    → IsFinite v
+    → IsFinite s
+    → N.◌≤◌ c 65536
+    → val v ≤ val s
+    → val s ≤ 𝟙
+    → neg (val v) ≤ at c
+    → IsFinite (fallen_speed v)
+      × (val (fallen_speed v) ≤ val (fallen_speed s))
+      × (neg (val (fallen_speed v)) ≤ at (N.◌+◌ c 5243))
+falls_under v s c V S small under top least =
+    let (pull_up, _) = up_to (val C.gravity) _ (known C.gravity 5243 tt).1 in
+    let (keep_up, _) = up_to (val C.fall_drag) _ (known C.fall_drag 65536 tt).1 in
+    let pulls = Signs.nonneg C.gravity tt tt in
+    let keeps = Signs.nonneg C.fall_drag tt tt in
+    let most = at_mono _ _ small in
+    let gap = at-add c 5243 in
+    let few = at_mono 5243 65536 omega in
+    let full = Units.at_one in
+    let slower : (u : Float)
+        → IsFinite u
+        → val u ≤ 𝟙
+        → neg (val u) ≤ at c
+        → IsFinite (u ⊖ C.gravity) × (val (u ⊖ C.gravity) ≡ fl binary64 (val u - val C.gravity)) =
+      λ u U high low. sub_val binary64 u C.gravity U tt (
+        near_range _ (lin (high & pulls) (reify atom) unfold follows in tt)
+          (lin (low & most & full & pull_up & few) (reify atom) unfold follows in tt)) in
+    let slow_v = slower v V (lin (under & top) (reify atom) unfold follows in tt) least in
+    let slow_s = slower s S top (lin (under & least) (reify atom) unfold follows in tt) in
+    let ordered : val (v ⊖ C.gravity) ≤ val (s ⊖ C.gravity) =
+      subst₂ ◌≤◌ (sym slow_v.1) (sym slow_s.1)
+        (fl_mono binary64 _ _ (lin under (reify atom) unfold follows in tt)) in
+    let high_s : val (s ⊖ C.gravity) ≤ 𝟙 =
+      subst₂ ◌≤◌ (sym slow_s.1) one_held
+        (fl_mono binary64 _ _ (lin (top & pulls) (reify atom) unfold follows in tt)) in
+    let least_held : Held binary64 (neg (at (N.◌+◌ c 5243))) =
+      Held-neg binary64 _ (at_held binary64 _ omega) in
+    let low_v : neg (at (N.◌+◌ c 5243)) ≤ val (v ⊖ C.gravity) =
+      subst₂ ◌≤◌ least_held (sym slow_v.1)
+        (fl_mono binary64 _ _ (lin (gap & least & pull_up) (reify atom) unfold follows in tt)) in
+    let whole = Units.at_nonneg (N.◌+◌ c 5243) in
+    let slack : 𝟘 ≤ 𝟙 - val C.fall_drag = lin (keep_up & full) (reify atom) unfold follows in tt in
+    let shrinks = whole ✕ slack in
+    let far : 𝟘 ≤ val (v ⊖ C.gravity) + at (N.◌+◌ c 5243) =
+      lin low_v (reify atom) unfold follows in tt in
+    let least_product : neg (at (N.◌+◌ c 5243)) ≤ val (v ⊖ C.gravity) * val C.fall_drag =
+      lin (far ✕ keeps & shrinks) (reify atom) unfold follows in tt in
+    let below : 𝟘 ≤ val (s ⊖ C.gravity) - val (v ⊖ C.gravity) =
+      lin ordered (reify atom) unfold follows in tt in
+    let products : val (v ⊖ C.gravity) * val C.fall_drag ≤ val (s ⊖ C.gravity) * val C.fall_drag =
+      lin (below ✕ keeps) (reify atom) unfold follows in tt in
+    let ceiling : 𝟘 ≤ 𝟙 - val (s ⊖ C.gravity) = lin high_s (reify atom) unfold follows in tt in
+    let most_product : val (s ⊖ C.gravity) * val C.fall_drag ≤ 𝟙 =
+      lin (ceiling ✕ keeps & keep_up & full) (reify atom) unfold follows in tt in
+    let room = at_mono (N.◌+◌ c 5243) 131072 omega in
+    let fast_v = mul_val binary64 (v ⊖ C.gravity) C.fall_drag slow_v.0 tt (
+      near_range _ (lin (products & most_product) (reify atom) unfold follows in tt)
+        (lin (least_product & room) (reify atom) unfold follows in tt)) in
+    let fast_s = mul_val binary64 (s ⊖ C.gravity) C.fall_drag slow_s.0 tt (
+      near_range _ (lin most_product (reify atom) unfold follows in tt)
+        (lin (products & least_product & room) (reify atom) unfold follows in tt)) in
+    (fast_v.0, subst₂ ◌≤◌ (sym fast_v.1) (sym fast_s.1) (fl_mono binary64 _ _ products),
+      lin (subst₂ ◌≤◌ least_held (sym fast_v.1) (fl_mono binary64 _ _ least_product)) (reify atom)
+        unfold follows in tt)
+
+pub wide_held : (x y : Float)
+    → IsFinite x
+    → IsFinite y
+    → val x + val y ≤ nat (2 ^ 60)
+    → neg (val x + val y) ≤ nat (2 ^ 60)
+    → Held binary64 (val (x ⊕ y))
+wide_held x y X Y over under =
+    subst (Held binary64) (sym (value x y X Y over under).1) (fl-fl binary64 _)

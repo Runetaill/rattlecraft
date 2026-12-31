@@ -1,0 +1,758 @@
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, neg_val, sub_val
+from RattleFloats.Proofs.Held use Held-neg
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, max0, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use
+    Input, Motion, Player, Sprint, Way, after, aim, distance, drag, jumps, motion, settle, slide,
+    sprint_after, swept, tick
+from Rattlecraft.Game.World use Box, Span, World, meets, shift, slide_X, slide_Y, sweep
+from Rattlecraft.Proofs.Beyond use Held_in
+from Rattlecraft.Proofs.Blocks use Left, Right, Solids, hit_X, hit_Z
+from Rattlecraft.Proofs.Body use
+    Reach, nat_held, reach_shift, sum_finite, sum_in_range, sum_over, sum_under, ticks
+use Rattlecraft.Proofs.Climb
+from Rattlecraft.Proofs.Climb use climbs, over, pieces, split, unlike
+from Rattlecraft.Proofs.Course use
+    air_units, arc, fallen_speed, ground_units, height_after, one, rest, slowed
+from Rattlecraft.Proofs.Cover use
+    Moving, Soars, Stands, body_on, floor_at, from_zero, in_bounds, is_left, run, small_step,
+    touches_down
+from Rattlecraft.Proofs.Exact use falls_under, settle_under, sum_most
+from Rattlecraft.Proofs.Falling use fallen_after, fallen_on
+from Rattlecraft.Proofs.Jump use lean, lean_down, lean_low
+from Rattlecraft.Proofs.Lids use Between, Lifted, downward, free_fall, low_solid, toward_X, toward_Y
+from Rattlecraft.Proofs.Motion use Sideways, cond_all, cond_by, looser
+from Rattlecraft.Proofs.Phase use Fallen, aim_within, air_motion, further, leap_motion, walk_motion
+from Rattlecraft.Proofs.Push use air_push, boost, ground_push
+from Rattlecraft.Proofs.Roof use Roofed
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sink use reach_held
+from Rattlecraft.Proofs.Sizes use Within, up_to
+from Rattlecraft.Proofs.Steps use short
+from Rattlecraft.Proofs.Table use both_left, both_right
+use Rattlecraft.Proofs.Units
+from Rattlecraft.Proofs.Units use at, at_held, at_low, at_mono, itself, known
+from Rattlecraft.Proofs.Ways use same_self
+from reals.Rational.Rat use nat, neg, 𝟘, 𝟙, ◌+◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat_mono, ℚ_algebra, ≤_dec, ≤_trans
+from reals.Solver.Order use abs-≤
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+pub between_within : (M : ℕ) (x y : Float) → Within (at M) x → Between x y → Within (at M) y
+between_within M x y (X, size) (Y, up, down) =
+    let (most, least) = up_to (val x) (at M) size in
+    let none = Units.at_nonneg M in
+    (Y,
+      elim (≤_dec 𝟘 (val x)) [
+        | inl h ↦
+            let (a, b) = up h in
+            abs-≤ ℚ_algebra _ _ (lin (b & most) (reify atom) unfold follows in tt)
+              (lin (a & none) (reify atom) unfold follows in tt)
+        | inr h ↦
+            let (a, b) = down (lin h (reify atom) unfold follows in tt) in
+            abs-≤ ℚ_algebra _ _ (lin (b & none) (reify atom) unfold follows in tt)
+              (lin (a & least) (reify atom) unfold follows in tt)
+      ])
+
+abbrev pub Rising : ℕ → ℕ → ℕ × ℕ → Float × Float → Player → Type 0
+Rising n c room (height, speed) p =
+    (p.on_ground ≡ false)
+    × IsFinite p.vy
+    × (val p.vy ≤ val speed)
+    × (neg (val p.vy) ≤ at c)
+    × (val p.box.Y.lo ≤ val height)
+    × Moving n room p
+
+pub flies_on :
+    (n P V M D c : ℕ) (p : Player) (i : Input) (s : Sprint) (m : Motion) (x z : Float) (w : Way)
+    (top fast : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P 351000
+    → N.◌≤◌ M 65536
+    → N.◌≤◌ (slowed M D) (2 ^ 24)
+    → N.◌≤◌ c 65536
+    → Within (at D) (drag p)
+    → Sideways M m
+    → Within (at M) w.x
+    → Within 𝟙 w.up
+    → Within 𝟙 w.y
+    → (differ m.y w.y && (m.y <? zero64)) ≡ false
+    → IsFinite m.y
+    → IsFinite fast
+    → val fast ≤ 𝟙
+    → val m.y ≤ val fast
+    → neg (val m.y) ≤ at c
+    → (T (differ m.y w.y) → 𝟘 ≤ val fast)
+    → val (p.box.Y.lo ⊕ w.up) ≤ at 262144
+    → val ((p.box.Y.lo ⊕ w.up) ⊕ w.y) ≤ val top
+    → val top ≤ at 150000
+    → Moving n (P, V) p
+    → Rising
+        (N.◌+◌ n 1)
+        (N.◌+◌ c 5243)
+        (N.◌+◌ P M, slowed M D)
+        (top, fallen_speed fast)
+        (after p i s m x z w)
+flies_on n P V M D c p i s m x z w top fast soon near small low few grip steers X Up Y airborne
+      m_finite f_finite f_top under least stopped raised ends top_low body =
+    let kept_speed = cond (differ m.y w.y) zero64 m.y in
+    let kept_is : IsFinite kept_speed
+        × (val kept_speed ≤ val fast)
+        × (neg (val kept_speed) ≤ at c) =
+      cond_by (λ v. IsFinite v × (val v ≤ val fast) × (neg (val v) ≤ at c)) (differ m.y w.y) zero64
+        m.y
+        (λ t. (tt, lin (stopped t & Signs.zero_is) (reify atom) unfold follows in tt,
+          lin (Units.at_nonneg c & Signs.zero_is) (reify atom) unfold follows in tt))
+        λ _. (m_finite, under, least) in
+    let (V_finite, V_under, V_least) =
+      falls_under kept_speed fast c kept_is.0 f_finite few kept_is.1 f_top kept_is.2 in
+    (airborne, V_finite, V_under, V_least, ends,
+      body_on n P V M D (N.◌+◌ P M) (slowed M D) p i s m x z w soon (omega only near)
+        (let h : N.◌≤◌ (slowed M D) (slowed M D) = omega in h) low grip steers
+        (small_step M w.x small X) Up Y
+        (further n P M p.box.X w.x soon (omega only (near, small)) small X body.2) raised
+        (lin (ends & top_low & nat_mono 0 1 omega) (reify atom) unfold follows in tt) body)
+
+settled : (v : Float) (c : ℕ)
+    → IsFinite v
+    → neg (val v) ≤ at c
+    → IsFinite (settle v) × (neg (val (settle v)) ≤ at c)
+settled v c V least =
+    cond_all (λ r. IsFinite r × (neg (val r) ≤ at c)) _ zero64 v
+      (tt, lin (Units.at_nonneg c & Signs.zero_is) (reify atom) unfold follows in tt) (V, least)
+
+still_up : Within 𝟙 zero64
+still_up = (tt, lin (known zero64 0 tt).1 (reify atom) unfold follows in tt)
+
+two_up : (y h d f : Float)
+    → IsFinite y
+    → Within (at 150000) h
+    → IsFinite f
+    → Within 𝟙 d
+    → val f ≤ 𝟙
+    → neg (val y) ≤ nat (2 ^ 24)
+    → val y ≤ val h
+    → val d ≤ val f
+    → (val (y ⊕ zero64) ≤ at 262144) × (val ((y ⊕ zero64) ⊕ d) ≤ val (height_after h zero64 f))
+two_up y h d f Y (H, size) F (D, d_size) f_top back low under =
+    let none = Signs.zero_is in
+    let one_most = nat_mono 0 1 omega in
+    let (most, least) = up_to (val h) _ size in
+    let (d_up, d_down) = up_to (val d) 𝟙 d_size in
+    let y_most : val y + val zero64 ≤ nat (2 ^ 60) =
+      lin (low & most & none & one_most) (reify atom) unfold follows in tt in
+    let y_least : neg (val y + val zero64) ≤ nat (2 ^ 60) =
+      lin (back & none & one_most) (reify atom) unfold follows in tt in
+    let h_most : val h + val zero64 ≤ nat (2 ^ 60) =
+      lin (most & none & one_most) (reify atom) unfold follows in tt in
+    let h_least : neg (val h + val zero64) ≤ nat (2 ^ 60) =
+      lin (least & none & one_most) (reify atom) unfold follows in tt in
+    let first = sum_most y zero64 h zero64 Y tt H tt h_most y_least low (itself _) in
+    let y_low =
+      sum_under y zero64 Y tt y_most y_least (at 150000) (at_held binary64 _ omega)
+        (lin (low & most & none) (reify atom) unfold follows in tt) in
+    let h_low =
+      sum_under h zero64 H tt h_most h_least (at 150000) (at_held binary64 _ omega)
+        (lin (most & none) (reify atom) unfold follows in tt) in
+    let y_back =
+      sum_over y zero64 Y tt y_most y_least (neg (nat (2 ^ 24)))
+        (Held-neg binary64 _ (nat_held _ omega))
+        (lin (back & none) (reify atom) unfold follows in tt) in
+    (lin (y_low & one_most) (reify atom) unfold follows in tt,
+      sum_most (y ⊕ zero64) d (h ⊕ zero64) f (sum_finite y zero64 Y tt y_most y_least) D
+        (sum_finite h zero64 H tt h_most h_least) F
+        (lin (h_low & f_top & one_most) (reify atom) unfold follows in tt)
+        (lin (y_back & d_down & one_most) (reify atom) unfold follows in tt) first under)
+
+lifted_size : {u : Float} → Lifted u → Within 𝟙 u
+lifted_size (U, whole, least, most) = (U,
+    abs-≤ ℚ_algebra _ _ (lin (most & nat_mono 0 1 omega) (reify atom) unfold follows in tt)
+      (lin (least & Units.at_nonneg 8000 & nat_mono 0 1 omega) (reify atom) unfold follows in tt))
+
+lowered_size :
+    {u y : Float} → Lifted u → IsFinite y → val y ≡ val (RattleFloats.Ieee.neg u) → Within 𝟙 y
+lowered_size {u} (U, whole, least, most) Y is =
+    let neg_is = (neg_val u U).1 in
+    (Y,
+      abs-≤ ℚ_algebra _ _
+        (lin (is & neg_is & least & Units.at_nonneg 8000 & nat_mono 0 1 omega) (reify atom)
+          unfold follows in tt)
+        (lin (is & neg_is & most & nat_mono 0 1 omega) (reify atom) unfold follows in tt))
+
+raised_low : {y u : Float} → IsFinite y → val y ≡ 𝟙 → Lifted u → val (y ⊕ u) ≤ at 262144
+raised_low {y} {u} Y is (U, whole, least, most) =
+    let one_most = nat_mono 0 1 omega in
+    sum_under y u Y U (lin (is & most & one_most) (reify atom) unfold follows in tt)
+      (lin (is & least & Units.at_nonneg 8000 & one_most) (reify atom) unfold follows in tt)
+      (at 262144) (at_held binary64 _ omega)
+      (lin (is & most & one_most) (reify atom) unfold follows in tt)
+
+both_false : (a b : Bool) → ¬ T b → (a && b) ≡ false
+both_false true b h = Signs.is_false b h
+both_false false b h = refl
+
+mod _ (world : World) (roofed : Roofed 6 world) (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player)
+    (i : Input) where
+  abbrev s : Sprint
+  s = sprint_after p i
+
+  abbrev m : Motion
+  m = motion sines p i s.on
+
+  abbrev to : Float × Float
+  to = aim world p i m
+
+  abbrev next : Player
+  next = tick sines world p i
+
+  abbrev e : Float
+  e = (Climb.first 6 world roofed p to.0 m.y to.1).y
+
+  abbrev near : List Box
+  near = Climb.near 6 world roofed p to.0 m.y to.1
+
+  first_within : (P V M : ℕ)
+      → N.◌≤◌ P 350000
+      → Moving n (P, V) p
+      → Within (at M) to.0
+      → Within (at M) (Climb.first 6 world roofed p to.0 m.y to.1).x
+  first_within P V M low body X =
+      let (lo, hi) = reach_held n P p.box.X soon low body.2 in
+      between_within M _ _ X (
+        toward_X 6 near (pieces 6 world roofed p to.0 m.y to.1 (swept p.box to.0 m.y to.1))
+          (record { X = p.box.X; Y = shift p.box.Y e; Z = p.box.Z }) to.0 lo hi X.0)
+
+  head_low : (P V : ℕ) → Moving n (P, V) p → val p.box.Y.hi ≤ val p.box.Y.lo + at 122200
+  head_low P V body =
+      let count = nat_mono (N.◌*◌ 2 n) (2 ^ 23) (omega only soon) in
+      lin (body.3.0.3 & count) (reify atom) unfold follows in tt
+
+  pub soar_tick : (k : ℕ)
+      → N.◌<◌ k 11
+      → Soars n k p
+      → Stands (N.◌+◌ n 1) true next ⊎ Soars (N.◌+◌ n 1) (suc k) next
+  unfolding arc run
+  soar_tick k few (airborne, v_finite, v_under, v_least, low, body) =
+      let (P_low, V_low, V_least, high, quick, steady) = in_bounds k (omega only few) in
+      let (next_low, _, _, next_high, _, _) = in_bounds (suc k) (omega only few) in
+      let P = (run k).0 in
+      let V = (run k).1 in
+      let M = N.◌+◌ V air_push in
+      let c = N.◌*◌ 5243 (N.◌+◌ k 1) in
+      let c_low : N.◌≤◌ c 65536 = omega only few in
+      let small : N.◌≤◌ M 65536 = omega only V_low in
+      let (steers, y_is) = air_motion p i s.on V body.1 body.0 airborne (omega only V_low) in
+      let (X, Z) = aim_within world p i m M (omega only V_least) (omega only V_low) steers in
+      let grip : Within (at air_units) (drag p) =
+        subst (λ (g : Bool). Within (at air_units) (cond g C.ground_drag C.air_drag)) (sym airborne)
+          (known C.air_drag air_units tt) in
+      let fast = settle (arc k).1 in
+      let (own_finite, own_least) = settled p.vy c v_finite v_least in
+      let m_finite : IsFinite m.y = subst IsFinite (sym y_is) own_finite in
+      let least : neg (val m.y) ≤ at c = subst (λ v. neg (val v) ≤ at c) (sym y_is) own_least in
+      let under : val m.y ≤ val fast =
+        subst (λ v. val v ≤ val fast) (sym y_is)
+          (settle_under p.vy (arc k).1 v_finite quick.0 v_under) in
+      let f_top : val fast ≤ 𝟙 = (up_to (val fast) 𝟙 (small_step 65536 fast omega steady).1).0 in
+      let c_one = at_low c c_low in
+      let sized : Within 𝟙 m.y = (m_finite,
+        abs-≤ ℚ_algebra _ _ (lin (under & f_top) (reify atom) unfold follows in tt)
+          (lin (least & c_one) (reify atom) unfold follows in tt)) in
+      let (extent, lo_held, hi_held) = body.3 in
+      let (lo, hi, order, wide, back, on) = extent in
+      let high_most = (up_to (val (arc k).0) _ high.1).0 in
+      let next_most = (up_to (val (arc (suc k)).0) _ next_high.1).0 in
+      let count = nat_mono (N.◌+◌ (2 ^ 23) (N.◌*◌ 2 n)) (2 ^ 24) (omega only soon) in
+      let one_most = nat_mono 0 1 omega in
+      let deep : neg (val p.box.Y.lo) ≤ nat (2 ^ 24) =
+        lin (back & count) (reify atom) unfold follows in tt in
+      let first_X = first_within P V M P_low body X in
+      let glides : (differ m.y e && (m.y <? zero64)) ≡ false
+          → Within 𝟙 e
+          → val e ≤ val fast
+          → (T (differ m.y e) → 𝟘 ≤ val fast)
+          → Stands (N.◌+◌ n 1) true next ⊎ Soars (N.◌+◌ n 1) (suc k) next =
+        λ stays E e_under stopped.
+          let (raised, ends) =
+            two_up p.box.Y.lo (arc k).0 e fast lo high steady.0 E f_top deep low e_under in
+          split 6 world roofed p to.0 m.y to.1
+            (λ w.
+              Stands (N.◌+◌ n 1) true (after p i s m to.0 to.1 w)
+              ⊎ Soars (N.◌+◌ n 1) (suc k) (after p i s m to.0 to.1 w))
+            (inr (
+              subst
+                (λ (j : ℕ).
+                  Rising (N.◌+◌ n 1) j (run (suc k)) (arc (suc k))
+                    (after p i s m to.0 to.1 (Climb.first 6 world roofed p to.0 m.y to.1)))
+                (let h : N.◌+◌ (N.◌*◌ 5243 (N.◌+◌ k 1)) 5243 ≡ N.◌*◌ 5243 (N.◌+◌ (suc k) 1) =
+                    omega in
+                  h)
+                (flies_on n P V M air_units c p i s m to.0 to.1
+                  (Climb.first 6 world roofed p to.0 m.y to.1) (arc (suc k)).0 fast soon
+                  (omega only P_low) small (omega only V_low) c_low grip steers first_X still_up E
+                  stays m_finite steady.0 f_top under least stopped raised ends next_most body)))
+            λ t. absurd (
+              subst T (subst₂ (λ (g h : Bool). (g || h) ≡ false) (sym airborne) (sym stays) refl) (
+                both_left _
+                  (differ to.0 (Climb.first 6 world roofed p to.0 m.y to.1).x
+                    || differ to.1 (Climb.first 6 world roofed p to.0 m.y to.1).z)
+                  t)) in
+      let every = pieces 6 world roofed p to.0 m.y to.1 (swept p.box to.0 m.y to.1) in
+      elim (≤_dec (val m.y) 𝟘) [
+        | inl down ↦
+            elim (downward 6 near every p.box m.y lo lo_held
+              (λ far. not_so_high (lin (far & low & high_most) (reify atom) unfold follows in tt))
+              m_finite down) [
+                | inl free ↦
+                    let same : differ m.y e ≡ false =
+                      subst (λ v. differ m.y v ≡ false) (sym free) (same_self m.y m_finite) in
+                    glides (ap (λ (b : Bool). b && (m.y <? zero64)) same)
+                      (subst (Within 𝟙) (sym free) sized)
+                      (subst (λ v. val v ≤ val fast) (sym free) under) λ t. absurd (subst T same t)
+                | inr (is, (r, side, meeting), over_floor, short_of) ↦ inl (
+                    touches_down 6 world roofed n soon p i s m to.0 to.1 P V M air_units
+                      (omega only P_low) small body steers X Z.0 grip true (omega only V_low)
+                      (omega only V_low) sized down is over_floor
+                      (lin (low & high_most) (reify atom) unfold follows in tt) short_of
+                      (is_left n P (omega only soon) (omega only P_low) p.box.X body.2 r side
+                        meeting))
+              ]
+        | inr up ↦
+            let up_now : 𝟘 ≤ val m.y = lin up (reify atom) unfold follows in tt in
+            let (E, rises, _) =
+              toward_Y 6 near every p.box m.y (lo,
+                  lin (on & one_most) (reify atom) unfold follows in tt,
+                  lin deep (reify atom) unfold follows in tt)
+                (hi, lin (head_low P V body & on & one_most) (reify atom) unfold follows in tt,
+                  lin (deep & order) (reify atom) unfold follows in tt)
+                m_finite in
+            let (e_least, e_most) = rises up_now in
+            glides
+              (both_false (differ m.y e) _
+                λ t. up (lin (Signs.negative m.y m_finite t) (reify atom) unfold follows in tt))
+              (E,
+                abs-≤ ℚ_algebra _ _ (lin (e_most & under & f_top) (reify atom) unfold follows in tt)
+                  (lin (e_least & one_most) (reify atom) unfold follows in tt))
+              (lin (e_most & under) (reify atom) unfold follows in tt)
+              λ _. lin (up_now & under) (reify atom) unfold follows in tt
+      ]
+    where
+      not_so_high : at 150000 < nat 3
+      not_so_high = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+  abbrev over_there : Way
+  over_there = Climb.second 6 world roofed p to.0 m.y to.1
+
+  second_toward :
+      Held_in p.box.X.lo → Held_in p.box.X.hi → IsFinite to.0 → Between to.0 over_there.x
+  second_toward lo hi X =
+      let above = over 6 world roofed p to.0 m.y to.1 in
+      let b = p.box in
+      let wide =
+        slide_Y above (record { X = sweep b.X to.0; Y = b.Y; Z = sweep b.Z to.1 }) C.step_height in
+      let own = slide_Y above b C.step_height in
+      let every = pieces 6 world roofed p to.0 m.y to.1 (swept b to.0 C.step_height to.1) in
+      let each : (up : Float) → Between to.0 (slide above b up to.0 to.1).0 =
+        λ up. toward_X 6 above every (record { X = b.X; Y = shift b.Y up; Z = b.Z }) to.0 lo hi X in
+      cond_all (λ (r : Float × Float). Between to.0 r.0)
+        (distance (slide above b own to.0 to.1) <? distance (slide above b wide to.0 to.1))
+        (slide above b wide to.0 to.1) (slide above b own to.0 to.1) (each wide) (each own)
+
+  one_of : (a b : Bool) → T (a || b) → T a ⊎ T b
+  one_of true b h = inl tt
+  one_of false b h = inr h
+
+  caught : (P V M Q : ℕ)
+      → N.◌≤◌ P Q
+      → N.◌≤◌ M Q
+      → N.◌≤◌ Q 65536
+      → Moving n (P, V) p
+      → Within (at M) to.0
+      → IsFinite to.1
+      → Solids 6 near
+      → Climb.Steps 6 world roofed p to.0 m.y to.1
+      → val (p.box.X.lo ⊕ over_there.x) ≤ at Q
+  caught P V M Q P_low M_low Q_low body X Z solids steps =
+      let b = p.box in
+      let reach = body.2 in
+      let (lo, hi, order, wide, back, on) = reach in
+      let (lo_in, hi_in) = reach_held n P b.X soon (omega only (P_low, Q_low)) reach in
+      let toward = second_toward lo_in hi_in X.0 in
+      let x = to.0 in
+      let got = over_there.x in
+      let G = between_within M x got X toward in
+      let M_small : N.◌≤◌ M 65536 = omega only (M_low, Q_low) in
+      let (most, least) = up_to (val got) (at M) G.1 in
+      let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
+      let room = at_low M M_small in
+      let limit = at_mono _ _ P_low in
+      let limited = at_low Q Q_low in
+      let from_left : val b.X.lo ≤ 𝟘 → val (b.X.lo ⊕ got) ≤ at Q = λ left.
+        ≤_trans _ _ _ (from_zero n P M b.X got soon M_small G reach left) (at_mono _ _ M_low) in
+      let backward : val x ≤ 𝟘 → val (b.X.lo ⊕ got) ≤ at Q = λ down.
+        let (_, slower) = toward.2 down in
+        sum_under b.X.lo got lo G.0
+          (lin (on & limit & limited & slower) (reify atom) unfold follows in tt)
+          (lin (back & start & least & room) (reify atom) unfold follows in tt) (at Q)
+          (at_held binary64 Q (omega only Q_low))
+          (lin (on & limit & slower) (reify atom) unfold follows in tt) in
+      let level : Box = record { X = b.X; Y = shift b.Y e; Z = b.Z } in
+      elim (hit_X 6 near level x solids) [
+        | inr (r, side, hit) ↦ elim (one_of _ (x <? zero64) hit) [
+          | inr back_off ↦
+              backward (lin (Signs.negative x X.0 back_off) (reify atom) unfold follows in tt)
+          | inl ahead ↦
+              from_left
+                (behind r side reach P_low Q_low X M_small (both_right (zero64 <? x) _ ahead))
+        ]
+        | inl far_is ↦
+            elim (hit_Z 6 near
+              (record { X = shift b.X (slide_X near level x); Y = shift b.Y e; Z = b.Z }) to.1
+              solids) [
+                | inl side_is ↦ absurd (
+                    subst T
+                      (subst₂ (λ (f g : Float). (differ x f || differ to.1 g) ≡ false) (sym far_is)
+                        (sym side_is)
+                        (subst₂ (λ (a c : Bool). (a || c) ≡ false) (sym (same_self x X.0))
+                          (sym (same_self to.1 Z)) refl))
+                      (both_right (p.on_ground || (differ m.y e && (m.y <? zero64))) _ steps))
+                | inr (r, side, over_it) ↦
+                    let near_enough : N.◌≤◌ (N.◌+◌ P M) (2 ^ 24) =
+                      omega only (P_low, M_small, Q_low) in
+                    let passed =
+                      reach_shift n P (N.◌+◌ P M) b.X x soon (omega only (P_low, Q_low))
+                        (small_step M x M_small X)
+                        (further n P M b.X x soon near_enough M_small X reach) reach in
+                    let left =
+                      is_left (N.◌+◌ n 1) (N.◌+◌ P M) (omega only soon)
+                        (omega only (P_low, M_small, Q_low)) (shift b.X x) passed r side
+                        (subst (λ f. T (meets (shift b.X f) r)) far_is over_it) in
+                    elim (≤_dec 𝟘 (val x)) [
+                      | inr down ↦ backward (lin down (reify atom) unfold follows in tt)
+                      | inl up ↦
+                          let (_, shorter) = toward.1 up in
+                          let x_least = (up_to (val got) (at M) G.1).1 in
+                          ≤_trans _ _ _
+                            (sum_most b.X.lo got b.X.lo x lo G.0 lo X.0
+                              (lin
+                                (on
+                                  & limit
+                                  & limited
+                                  & (up_to (val x) (at M) X.1).0
+                                  & room
+                                  & nat_mono 0 1 omega)
+                                (reify atom) unfold follows in tt)
+                              (lin (back & start & x_least & room) (reify atom)
+                                unfold follows in tt)
+                              (itself _) shorter)
+                            (≤_trans _ _ _ left (Units.at_nonneg Q))
+                    ]
+              ]
+      ]
+    where
+      behind : (r : Span) {P Q M : ℕ}
+          → (Left r ⊎ Right 6 r)
+          → Reach n P p.box.X
+          → N.◌≤◌ P Q
+          → N.◌≤◌ Q 65536
+          → Within (at M) to.0
+          → N.◌≤◌ M 65536
+          → T ((p.box.X.hi ≤? r.lo) && ((r.lo ⊖ p.box.X.hi) <? to.0))
+          → val p.box.X.lo ≤ 𝟘
+      behind r (inl ((lo, low), _)) reach P_low Q_low X small h =
+          let on =
+            (le_iff p.box.X.hi r.lo reach.1 lo).0 (both_left _ ((r.lo ⊖ p.box.X.hi) <? to.0) h) in
+          lin (reach.2 & on & low) (reify atom) unfold follows in tt
+      behind r {P} {Q} {M} (inr (lo, far, most)) reach P_low Q_low X small h =
+          let (p_lo, p_hi, order, wide, back, on) = reach in
+          let start = nat_mono (N.◌+◌ (2 ^ 23) n) (2 ^ 24) omega in
+          let limit = at_mono _ _ P_low in
+          let limited = at_low Q Q_low in
+          let narrow = short n (omega only soon) in
+          let gap = sub_val binary64 r.lo p.box.X.hi lo p_hi (
+            sum_in_range _ (lin (most & order & back & start) (reify atom) unfold follows in tt) (
+              lin (far & wide & on & limit & limited & narrow) (reify atom)
+                unfold follows in tt)) in
+          let apart = subst₂ ◌≤◌ (at_held binary64 131072 omega) (sym gap.1) (
+            fl_mono binary64 (at 131072) _ (
+              lin (far & wide & on & limit & limited & narrow) (reify atom)
+                unfold follows in tt)) in
+          let reached =
+            (lt_iff (r.lo ⊖ p.box.X.hi) to.0 gap.0 X.0).0 (both_right (p.box.X.hi ≤? r.lo) _ h) in
+          let x_up = (up_to (val to.0) (at M) X.1).0 in
+          absurd (reached (lin (apart & x_up & at_low M small) (reify atom) unfold follows in tt))
+
+  drag_down : p.on_ground ≡ true → Within (at ground_units) (drag p)
+  drag_down grounded =
+      subst (λ (g : Bool). Within (at ground_units) (cond g C.ground_drag C.air_drag))
+        (sym grounded) (known C.ground_drag ground_units tt)
+
+  leap_tick : (landed : Bool)
+      → jumps p i ≡ true
+      → Stands n landed p
+      → Rising
+          (N.◌+◌ n 1)
+          5243
+          (let L = N.◌+◌ (N.◌+◌ (floor_at landed).1 boost) ground_push in
+            (N.◌+◌ (floor_at landed).0 L, slowed L ground_units))
+          (arc 0)
+          next
+  unfolding arc
+  leap_tick landed leaps (grounded, vy_is, lo_is, body) =
+      let P = (floor_at landed).0 in
+      let V = (floor_at landed).1 in
+      let L = N.◌+◌ (N.◌+◌ V boost) ground_push in
+      let sizes : N.◌≤◌ P 33170 × N.◌≤◌ V 24600 =
+        cond_all (λ (q : ℕ × ℕ). N.◌≤◌ q.0 33170 × N.◌≤◌ q.1 24600) landed (26980, 24600)
+          (33170, 18110) (omega, omega) (omega, omega) in
+      let (P_low, V_low) = sizes in
+      let small : N.◌≤◌ L 65536 = omega only V_low in
+      let (steers, y_is) = leap_motion p i s.on V body.1 grounded leaps (omega only V_low) in
+      let (X, Z) =
+        aim_within world p i m L
+          (let h : N.◌≤◌ 3277 (N.◌+◌ (N.◌+◌ V boost) ground_push) = omega in h) (omega only V_low)
+          steers in
+      let grip = drag_down grounded in
+      let fast = C.jump_speed in
+      let fast_known = known C.jump_speed 65536 tt in
+      let fast_up : 𝟘 ≤ val fast = Signs.nonneg C.jump_speed tt tt in
+      let f_top = (up_to (val fast) 𝟙 (small_step 65536 fast omega fast_known).1).0 in
+      let m_is : val m.y ≡ val fast = ap val y_is in
+      let m_finite : IsFinite m.y = subst IsFinite (sym y_is) tt in
+      let (extent, lo_held, hi_held) = body.3 in
+      let (lo, hi, order, wide, back, on) = extent in
+      let one_most = nat_mono 0 1 omega in
+      let not_down : (differ m.y e && (m.y <? zero64)) ≡ false =
+        both_false _ _ (subst (λ v. ¬ T (v <? zero64)) (sym y_is) λ t. t) in
+      let not_down_there : (differ m.y over_there.y && (m.y <? zero64)) ≡ false =
+        both_false _ _ (subst (λ v. ¬ T (v <? zero64)) (sym y_is) λ t. t) in
+      let under : val m.y ≤ val fast = lin m_is (reify atom) unfold follows in tt in
+      let least : neg (val m.y) ≤ at 0 = lin (m_is & fast_up) (reify atom) unfold follows in tt in
+      let top_most = (up_to _ _ (known (arc 0).0 150000 tt).1).0 in
+      let head = head_low P V body in
+      let every = pieces 6 world roofed p to.0 m.y to.1 (swept p.box to.0 m.y to.1) in
+      let (E, rises, _) =
+        toward_Y 6 near every p.box m.y (lo, lin (on & one_most) (reify atom) unfold follows in tt,
+            lin (lo_is & one_most) (reify atom) unfold follows in tt)
+          (hi, lin (head & on & one_most) (reify atom) unfold follows in tt,
+            lin (lo_is & order & one_most) (reify atom) unfold follows in tt)
+          m_finite in
+      let (e_least, e_most) = rises (lin (m_is & fast_up) (reify atom) unfold follows in tt) in
+      let E_size : Within 𝟙 e = (E,
+        abs-≤ ℚ_algebra _ _ (lin (e_most & under & f_top) (reify atom) unfold follows in tt)
+          (lin (e_least & one_most) (reify atom) unfold follows in tt)) in
+      let (raised, ends) =
+        two_up p.box.Y.lo one e fast lo (known one 150000 tt) tt E_size f_top
+          (lin (lo_is & one_most) (reify atom) unfold follows in tt)
+          (lin (lo_is & Signs.one_is) (reify atom) unfold follows in tt)
+          (lin (e_most & under) (reify atom) unfold follows in tt) in
+      let flies = flies_on n P V L ground_units 0 p i s m to.0 to.1 in
+      split 6 world roofed p to.0 m.y to.1
+        (λ w.
+          Rising (N.◌+◌ n 1) 5243 (N.◌+◌ P L, slowed L ground_units) (arc 0)
+            (after p i s m to.0 to.1 w))
+        (flies (Climb.first 6 world roofed p to.0 m.y to.1) (arc 0).0 fast soon (omega only P_low)
+          small (omega only V_low) omega grip steers (first_within P V L (omega only P_low) body X)
+          still_up E_size not_down m_finite tt f_top under least (λ _. fast_up) raised ends top_most
+          body)
+        λ _.
+          let (lifted, Y, y_down, F, final) =
+            climbs 6 world roofed p to.0 m.y to.1 lo lo_is hi hi_held
+              (lin (lo_is & order) (reify atom) unfold follows in tt)
+              (lin (head & lo_is & one_most) (reify atom) unfold follows in tt) in
+          let (lo_in, hi_in) = reach_held n P p.box.X soon (omega only P_low) body.2 in
+          flies over_there (arc 0).0 fast soon (omega only P_low) small (omega only V_low) omega
+            grip steers (between_within L _ _ X (second_toward lo_in hi_in X.0))
+            (lifted_size lifted) (lowered_size lifted Y y_down) not_down_there m_finite tt f_top
+            under least (λ _. fast_up) (raised_low lo lo_is lifted)
+            (lin (final & (le_iff one (arc 0).0 tt tt).0 tt & Signs.one_is) (reify atom)
+              unfold follows in tt)
+            top_most body
+
+  walk_tick : (landed : Bool)
+      → jumps p i ≡ false
+      → Stands n landed p
+      → Stands (N.◌+◌ n 1) false next ⊎ Fallen (N.◌+◌ n 1) next
+  walk_tick landed stays (grounded, vy_is, lo_is, body) =
+      let P = (floor_at landed).0 in
+      let V = (floor_at landed).1 in
+      let M = N.◌+◌ V ground_push in
+      let sizes : N.◌≤◌ P 33170 × N.◌≤◌ V 24600 =
+        cond_all (λ (q : ℕ × ℕ). N.◌≤◌ q.0 33170 × N.◌≤◌ q.1 24600) landed (26980, 24600)
+          (33170, 18110) (omega, omega) (omega, omega) in
+      let (P_low, V_low) = sizes in
+      let small : N.◌≤◌ M 65536 = omega only V_low in
+      let closer : N.◌≤◌ M 33170 = omega only V_low in
+      let slower : N.◌≤◌ (slowed M ground_units) 18110 = omega only V_low in
+      let (steers, falls) = walk_motion p i s.on V body.1 grounded stays (omega only V_low) in
+      let y_is : m.y ≡ lean = falls ∙ ap settle vy_is in
+      let (X, Z) =
+        aim_within world p i m M (let h : N.◌≤◌ 3277 (N.◌+◌ V ground_push) = omega in h)
+          (omega only V_low) steers in
+      let grip = drag_down grounded in
+      let lean_known = known lean 5300 tt in
+      let lean_least = (up_to _ _ lean_known.1).1 in
+      let sized : Within 𝟙 m.y =
+        subst (Within 𝟙) (sym y_is) (small_step 5300 lean omega lean_known) in
+      let down : val m.y ≤ 𝟘 = subst (λ v. val v ≤ 𝟘) (sym y_is) lean_down in
+      let falling : (m.y <? zero64) ≡ true = subst (λ v. (v <? zero64) ≡ true) (sym y_is) refl in
+      let (extent, lo_held, hi_held) = body.3 in
+      let (lo, hi, order, wide, back, on) = extent in
+      let one_most = nat_mono 0 1 omega in
+      let head = head_low P V body in
+      let every = pieces 6 world roofed p to.0 m.y to.1 (swept p.box to.0 m.y to.1) in
+      let bigger : (v : Float) → Within 𝟙 v → Within (nat 4) v =
+        λ v (finite, h). (finite, lin (h & one_most) (reify atom) unfold follows in tt) in
+      elim (downward 6 near every p.box m.y lo lo_held
+        (λ far. one_low (lin (far & lo_is) (reify atom) unfold follows in tt)) sized.0 down) [
+          | inr (is, (r, side, meeting), over_floor, short_of) ↦ inl (
+              touches_down 6 world roofed n soon p i s m to.0 to.1 P V M ground_units
+                (omega only P_low) small body steers X Z.0 grip false slower closer sized down is
+                over_floor (lin (lo_is & one_most) (reify atom) unfold follows in tt) short_of
+                (is_left n P (omega only soon) (omega only P_low) p.box.X body.2 r side meeting))
+          | inl free ↦
+              let under : val m.y ≤ val lean = subst (λ v. val m.y ≤ val v) y_is (itself _) in
+              let sunk =
+                (two_up p.box.Y.lo one m.y lean lo (known one 150000 tt) lean_known.0 sized
+                  (lin (lean_down & one_most) (reify atom) unfold follows in tt)
+                  (lin (lo_is & one_most) (reify atom) unfold follows in tt)
+                  (lin (lo_is & Signs.one_is) (reify atom) unfold follows in tt) under).1 in
+              split 6 world roofed p to.0 m.y to.1
+                (λ w.
+                  Stands (N.◌+◌ n 1) false (after p i s m to.0 to.1 w)
+                  ⊎ Fallen (N.◌+◌ n 1) (after p i s m to.0 to.1 w))
+                (inr (
+                  fallen_after n soon p i s m to.0 to.1 body.4 (bigger m.y sized) down
+                    (Climb.first 6 world roofed p to.0 m.y to.1) refl free
+                    (≤_trans _ _ _ sunk lean_low)))
+                λ steps.
+                  let (lifted, Y, y_down, F, final) =
+                    climbs 6 world roofed p to.0 m.y to.1 lo lo_is hi hi_held
+                      (lin (lo_is & order) (reify atom) unfold follows in tt)
+                      (lin (head & lo_is & one_most) (reify atom) unfold follows in tt) in
+                  let (U, whole, u_least, u_most) = lifted in
+                  let (minus, neg_is) = neg_val over_there.up U in
+                  let (lo_in, hi_in) = reach_held n P p.box.X soon (omega only P_low) body.2 in
+                  let lean_there : neg (val m.y) ≤ at 5300 =
+                    subst (λ v. neg (val v) ≤ at 5300) (sym y_is) lean_least in
+                  let differs : differ m.y over_there.y ≡ true = Signs.is_true _ (
+                    unlike m.y over_there.y sized.0 Y λ same. too_far (
+                      lin (same & y_down & neg_is & u_least & lean_there) (reify atom)
+                        unfold follows in tt)) in
+                  let head_flat : IsFinite (p.box.Y.hi ⊕ max0 m.y)
+                      × (val (p.box.Y.hi ⊕ max0 m.y) ≤ nat 3) =
+                    let hi_most : val p.box.Y.hi + val zero64 ≤ nat 3 =
+                      lin (head & lo_is & Signs.zero_is) (reify atom) unfold follows in tt in
+                    let hi_over : val p.box.Y.hi + val zero64 ≤ nat (2 ^ 60) =
+                      lin (hi_most & one_most) (reify atom) unfold follows in tt in
+                    let hi_under : neg (val p.box.Y.hi + val zero64) ≤ nat (2 ^ 60) =
+                      lin (order & lo_is & Signs.zero_is & one_most) (reify atom)
+                        unfold follows in tt in
+                    subst
+                      (λ v. IsFinite (p.box.Y.hi ⊕ max0 v) × (val (p.box.Y.hi ⊕ max0 v) ≤ nat 3))
+                      (sym y_is) (sum_finite p.box.Y.hi zero64 hi tt hi_over hi_under,
+                        sum_under p.box.Y.hi zero64 hi tt hi_over hi_under (nat 3)
+                          (nat_held 3 omega) hi_most) in
+                  let solids =
+                    low_solid 6 world (swept p.box to.0 m.y to.1) roofed head_flat.0 head_flat.1 in
+                  inl (subst₂ (λ (u v : Bool). (u && v) ≡ true) (sym differs) (sym falling) refl,
+                    subst (λ (u : Bool). fallen_speed (cond u zero64 m.y) ≡ rest) (sym differs)
+                      refl,
+                    final,
+                    body_on n P V M ground_units 33170 18110 p i s m to.0 to.1 over_there soon
+                      (omega only P_low) slower omega grip steers
+                      (small_step M over_there.x small
+                        (between_within M _ _ X (second_toward lo_in hi_in X.0)))
+                      (lifted_size lifted) (lowered_size lifted Y y_down)
+                      (caught P V M 33170 P_low closer omega body X Z.0 solids steps)
+                      (raised_low lo lo_is lifted)
+                      (lin (final & one_most) (reify atom) unfold follows in tt) body)
+        ]
+    where
+      one_low : 𝟙 < nat 3
+      one_low = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+      too_far : at 5300 < at 8000
+      too_far = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
+
+  sinks_on : Fallen n p → Fallen (N.◌+◌ n 1) next
+  sinks_on fallen =
+      fallen_on world n p i
+        (λ x d z finite down.
+          free_fall 6 _ (pieces 6 world roofed p x d z (swept p.box x d z)) p.box d fallen.1.0
+            fallen.2 finite down)
+        soon fallen
+
+abbrev pub Covered : ℕ → Player → Type 0
+Covered n p =
+    ((landed : Bool) × Stands n landed p) ⊎ (((k : ℕ) × N.◌<◌ k 11 × Soars n k p) ⊎ Fallen n p)
+
+lands_late : (n : ℕ) (p : Player) → Soars n 11 p → Fallen n p
+unfolding arc
+lands_late n p (airborne, finite, under, least, low, body) =
+    let high = (known (arc 11).0 65000 tt).1 in
+    let most = (up_to _ _ high).0 in
+    let slow = Signs.nonpos (arc 11).1 tt λ t. t in
+    let one_most = nat_mono 0 1 omega in
+    (airborne, body.4, ≤_trans _ _ _ low most, (finite,
+        abs-≤ ℚ_algebra _ _ (lin (under & slow & one_most) (reify atom) unfold follows in tt)
+          (lin (least & one_most) (reify atom) unfold follows in tt)),
+      ≤_trans _ _ _ under slow)
+
+roomier :
+    (n P V Q W : ℕ) (p : Player) → N.◌≤◌ P Q → N.◌≤◌ V W → Moving n (P, V) p → Moving n (Q, W) p
+roomier n P V Q W p far fast (pushing, (VX, VZ), (lo, hi, order, wide, back, on), frame, tall) =
+    (pushing, (looser _ fast VX, looser _ fast VZ),
+      (lo, hi, order, wide, back, ≤_trans _ _ _ on (at_mono _ _ far)), frame, tall)
+
+widen : (n : ℕ) (p : Player) (landed : Bool)
+    → (let L = N.◌+◌ (N.◌+◌ (floor_at landed).1 boost) ground_push in
+        Moving n (N.◌+◌ (floor_at landed).0 L, slowed L ground_units) p)
+    → Moving n (run 0) p
+unfolding run
+widen n p true body = roomier n _ _ _ _ p omega omega body
+widen n p false body = roomier n _ _ _ _ p omega omega body
+
+pub covered_tick : (world : World) (roofed : Roofed 6 world) (n : ℕ) (p : Player) (i : Input)
+    → N.◌<◌ n ticks
+    → Covered n p
+    → Covered (N.◌+◌ n 1) (tick sines world p i)
+unfolding run
+covered_tick world roofed n p i soon (inr (inr fallen)) =
+    inr (inr (sinks_on world roofed n soon p i fallen))
+covered_tick world roofed n p i soon (inr (inl (k, few, soars))) =
+    elim (soar_tick world roofed n soon p i k few soars) [
+      | inl stands ↦ inl (true, stands)
+      | inr on ↦
+          let split_at : N.◌<◌ (suc k) 11 ⊎ (suc k ≡ 11) = omega only few in
+          elim split_at [
+            | inl less ↦ inr (inl (suc k, less, on))
+            | inr last ↦ inr (inr (
+                  lands_late (N.◌+◌ n 1) (tick sines world p i)
+                    (subst (λ (j : ℕ). Soars (N.◌+◌ n 1) j (tick sines world p i)) last on)))
+          ]
+    ]
+covered_tick world roofed n p i soon (inl (landed, stands)) = go (jumps p i) refl
+  where
+    go : (b : Bool) → jumps p i ≡ b → Covered (N.◌+◌ n 1) (tick sines world p i)
+    go false stays = elim (walk_tick world roofed n soon p i landed stays stands) [
+      | inl on ↦ inl (false, on)
+      | inr fallen ↦ inr (inr fallen)
+    ]
+    go true leaps =
+        let (airborne, finite, under, least, low, body) =
+          leap_tick world roofed n soon p i landed leaps stands in
+        inr (
+          inl (0, omega, (airborne, finite, under, least, low,
+            widen (N.◌+◌ n 1) (tick sines world p i) landed body)))

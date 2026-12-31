@@ -13,7 +13,14 @@ pub mod Phase
 pub mod Steps
 pub mod Falling
 pub mod Jump
+pub mod Each
 pub mod Drop
+pub mod Exact
 pub mod Beyond
 pub mod Sink
 pub mod Edge
+pub mod Roof
+pub mod Lids
+pub mod Climb
+pub mod Cover
+pub mod Shelter

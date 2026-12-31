@@ -1,0 +1,26 @@
+from Rattlecraft.Game.World use Block, Box, World, box_of, hits, touching
+from Rattlecraft.Proofs.Motion use cond_all
+from std.List use List, [], ◌∷◌
+
+abbrev pub Each : (Block → Type 0) → World → Type 0
+Each Q [] = Unit {0}
+Each Q (b ∷ world) = Q b × Each Q world
+
+abbrev pub All : (Box → Type 0) → List Box → Type 0
+All P [] = Unit {0}
+All P (b ∷ near) = P b × All P near
+
+pub all_near : (P : Box → Type 0) (Q : Block → Type 0) (world : World) (a : Box)
+    → ((b : Block) → Q b → P (box_of b))
+    → Each Q world
+    → All P (touching world a)
+all_near P Q [] a each h = tt
+all_near P Q (b ∷ world) a each (own, rest) =
+    let more = all_near P Q world a each rest in
+    cond_all (All P) (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
+      (each b own, more) more
+
+pub all_map :
+    (P R : Box → Type 0) → ((b : Box) → P b → R b) → (near : List Box) → All P near → All R near
+all_map P R f [] h = tt
+all_map P R f (b ∷ near) (own, rest) = (f b own, all_map P R f near rest)

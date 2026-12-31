@@ -37,7 +37,7 @@ sum_in_range q over under = (lin (under & huge) (reify atom) unfold follows in t
 
 mod _ (x y : Float) (X : IsFinite x) (Y : IsFinite y) (over : val x + val y ≤ nat (2 ^ 60))
     (under : neg (val x + val y) ≤ nat (2 ^ 60)) where
-  value : IsFinite (x ⊕ y) × (val (x ⊕ y) ≡ fl binary64 (val x + val y))
+  pub value : IsFinite (x ⊕ y) × (val (x ⊕ y) ≡ fl binary64 (val x + val y))
   value = add_val binary64 x y X Y (sum_in_range _ over under)
 
   pub sum_finite : IsFinite (x ⊕ y)
@@ -101,19 +101,25 @@ ticks = 2 ^ 22
 abbrev pub drift : ℚ
 drift = 1 // (2 ^ 27)
 
-abbrev pub width : ℕ → ℚ
-width n = at 39328 + nat n * drift
+abbrev pub spread : ℕ → ℕ → ℚ
+spread W n = at W + nat n * drift
 
-abbrev pub Reach : ℕ → ℕ → Span → Type 0
-Reach n P s =
+abbrev pub width : ℕ → ℚ
+width = spread 39328
+
+abbrev pub Extent : ℕ → ℕ → ℕ → Span → Type 0
+Extent W n P s =
     IsFinite s.lo
     × IsFinite s.hi
     × (val s.lo ≤ val s.hi)
-    × (val s.hi ≤ val s.lo + width n)
+    × (val s.hi ≤ val s.lo + spread W n)
     × (neg (val s.lo) ≤ nat (N.◌+◌ (2 ^ 23) n))
     × (val s.lo ≤ at P)
 
-slips : (q : ℚ)
+abbrev pub Reach : ℕ → ℕ → Span → Type 0
+Reach = Extent 39328
+
+pub slips : (q : ℚ)
     → q ≤ nat (2 ^ 24)
     → neg q ≤ nat (2 ^ 24)
     → (fl binary64 q ≤ q + 1 // (2 ^ 28)) × (q ≤ fl binary64 q + 1 // (2 ^ 28))
@@ -123,29 +129,31 @@ slips q over under =
     (lin (off.0 & scaled) (reify atom) unfold follows in tt,
       lin (off.1 & scaled) (reify atom) unfold follows in tt)
 
-pub reach_shift : (n P Q : ℕ) (s : Span) (d : Float)
-    → N.◌<◌ n ticks
+pub extent_shift : (W n P Q : ℕ) (s : Span) (d : Float)
+    → N.◌≤◌ W 262144
+    → N.◌<◌ n (2 ^ 23)
     → N.◌≤◌ P (2 ^ 24)
     → Within 𝟙 d
     → val (s.lo ⊕ d) ≤ at Q
-    → Reach n P s
-    → Reach (N.◌+◌ n 1) Q (shift s d)
-reach_shift n P Q s d soon near (D, size) far (lo, hi, order, wide, back, on) =
+    → Extent W n P s
+    → Extent W (N.◌+◌ n 1) Q (shift s d)
+extent_shift W n P Q s d small soon near (D, size) far (lo, hi, order, wide, back, on) =
     let (up, down) = up_to (val d) 𝟙 size in
-    let few : nat n ≤ nat ticks - 𝟙 =
-      lin (nat_mono _ _ (let h : N.◌≤◌ (N.◌+◌ n 1) ticks = omega in h) & nat-add n 1) (reify atom)
-        unfold follows in tt in
+    let few : nat n ≤ nat (2 ^ 23) - 𝟙 =
+      lin (nat_mono _ _ (let h : N.◌≤◌ (N.◌+◌ n 1) (2 ^ 23) = omega in h) & nat-add n 1)
+        (reify atom) unfold follows in tt in
     let some = nat_mono 0 n omega in
     let start = nat-add (2 ^ 23) n in
     let later = nat-add (2 ^ 23) (N.◌+◌ n 1) in
     let next = nat-add n 1 in
     let close = at_mono _ _ near in
+    let slim = at_mono _ _ small in
     let lo_most : val s.lo + val d ≤ nat (2 ^ 24) =
       lin (on & close & up) (reify atom) unfold follows in tt in
     let lo_least : neg (val s.lo + val d) ≤ nat (2 ^ 24) =
       lin (back & start & few & down) (reify atom) unfold follows in tt in
     let hi_most : val s.hi + val d ≤ nat (2 ^ 24) =
-      lin (on & close & up & wide & few) (reify atom) unfold follows in tt in
+      lin (on & close & up & wide & few & slim) (reify atom) unfold follows in tt in
     let hi_least : neg (val s.hi + val d) ≤ nat (2 ^ 24) =
       lin (order & lo_least) (reify atom) unfold follows in tt in
     let lo_over : val s.lo + val d ≤ nat (2 ^ 60) = lin lo_most (reify atom) unfold follows in tt in
@@ -165,3 +173,13 @@ reach_shift n P Q s d soon near (D, size) far (lo, hi, order, wide, back, on) =
     (lo_is.0, hi_is.0, sum_mono s.lo s.hi d lo hi D hi_over lo_under order,
       lin (lo_is.1 & hi_is.1 & lo_off.1 & hi_off.0 & wide & next) (reify atom) unfold follows in tt,
       lin least (reify atom) unfold follows in tt, far)
+
+pub reach_shift : (n P Q : ℕ) (s : Span) (d : Float)
+    → N.◌<◌ n ticks
+    → N.◌≤◌ P (2 ^ 24)
+    → Within 𝟙 d
+    → val (s.lo ⊕ d) ≤ at Q
+    → Reach n P s
+    → Reach (N.◌+◌ n 1) Q (shift s d)
+reach_shift n P Q s d soon near size far reach =
+    extent_shift 39328 n P Q s d omega (omega only soon) near size far reach

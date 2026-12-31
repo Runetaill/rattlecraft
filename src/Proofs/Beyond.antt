@@ -17,6 +17,7 @@ from Rattlecraft.Game.World use
 from Rattlecraft.Proofs.Blocks use Beside, Gap, far_side, ground
 from Rattlecraft.Proofs.Body use sum_in_range
 from Rattlecraft.Proofs.Drop use Before, Behind, Drop, Lower, Upper
+from Rattlecraft.Proofs.Each use All, Each, all_near
 from Rattlecraft.Proofs.Motion use cond_all, cond_by
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Sizes use Within, up_to
@@ -141,24 +142,10 @@ same_way gap world p x y z h finite short =
 abbrev pub Held_in : Float → Type 0
 Held_in v = IsFinite v × (val v ≤ nat (2 ^ 25)) × (neg (val v) ≤ nat (2 ^ 25))
 
-abbrev Kept : Box → Type 0
+abbrev pub Kept : Box → Type 0
 Kept b = Held_in b.X.lo × Held_in b.X.hi
 
-abbrev All : (Box → Type 0) → List Box → Type 0
-All P [] = Unit {0}
-All P (b ∷ near) = P b × All P near
-
-all_near : (P : Box → Type 0) (gap : ℕ) (world : World) (a : Box)
-    → ((b : Block) → Upper b ⊎ Lower gap b → P (box_of b))
-    → Drop gap world
-    → All P (touching world a)
-all_near P gap [] a each h = tt
-all_near P gap (b ∷ world) a each (own, rest) =
-    let more = all_near P gap world a each rest in
-    cond_all (All P) (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
-      (each b own, more) more
-
-whole_held : (z : ℤ) → N.◌≤◌ (magnitude z) (2 ^ 25) → Held_in (of_ℤ z)
+pub whole_held : (z : ℤ) → N.◌≤◌ (magnitude z) (2 ^ 25) → Held_in (of_ℤ z)
 whole_held z size =
     let exact = of_int_exact z (omega only size) in
     let (most, least) = go z size in
@@ -259,44 +246,51 @@ mod _ (M : ℕ) where
       cond_all (Within (at M)) (meets a.Y b.Y && meets a.Z b.Z) _ d
         (stop_within a.X b.X d lo hi b_lo b_hi D) D)
 
-  pub way_within : (gap : ℕ) (world : World) (p : Player) (x y z : Float)
-      → Drop gap world
-      → Held_in p.box.X.lo
-      → Held_in p.box.X.hi
-      → Within (at M) x
-      → Within (at M) (way world p x y z).x
-  way_within gap world p x y z h lo hi X =
-      let kept : (a : Box) → All Kept (touching world a) =
-        λ a. all_near Kept gap world a (each_kept gap) h in
-      let own : (near : List Box)
-          → All Kept near
-          → (up : Float) → Within (at M) (slide near p.box up x z).0 =
-        λ near all up.
-          slide_within near (record { X = p.box.X; Y = shift p.box.Y up; Z = p.box.Z }) x all lo hi
-            X in
-      let b = p.box in
-      let near = touching world (swept b x y z) in
-      let lifted = touching world (swept b x C.step_height z) in
-      let first = straight world b x y z in
-      let second = stepped world b x z in
-      let first_in : Within (at M) first.x = own near (kept (swept b x y z)) (slide_Y near b y) in
-      let wide =
-        slide_Y lifted (record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z }) C.step_height in
-      let level = slide_Y lifted b C.step_height in
-      let one = slide lifted b wide x z in
-      let two = slide lifted b level x z in
-      let second_in : Within (at M) second.x =
-        cond_all (λ (s : Float × Float). Within (at M) s.0) (distance two <? distance one) one two
-          (own lifted (kept (swept b x C.step_height z)) wide)
-          (own lifted (kept (swept b x C.step_height z)) level) in
-      cond_all (λ (w : Way). Within (at M) w.x)
-        ((p.on_ground || (differ y first.y && (y <? zero64)))
-          && (differ x first.x || differ z first.z))
-        (cond (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second) first
-        (cond_all (λ (w : Way). Within (at M) w.x)
-          (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second first_in
-          second_in)
-        first_in
+pub way_keeps : (P : Float → Type 0) (world : World) (p : Player) (x y z : Float)
+    → ((a : Box) (up : Float) → P (slide (touching world a) p.box up x z).0)
+    → P (way world p x y z).x
+way_keeps P world p x y z own =
+    let b = p.box in
+    let near = touching world (swept b x y z) in
+    let lifted = touching world (swept b x C.step_height z) in
+    let first = straight world b x y z in
+    let second = stepped world b x z in
+    let first_in : P first.x = own (swept b x y z) (slide_Y near b y) in
+    let wide =
+      slide_Y lifted (record { X = sweep b.X x; Y = b.Y; Z = sweep b.Z z }) C.step_height in
+    let level = slide_Y lifted b C.step_height in
+    let one = slide lifted b wide x z in
+    let two = slide lifted b level x z in
+    let second_in : P second.x =
+      cond_all (λ (s : Float × Float). P s.0) (distance two <? distance one) one two
+        (own (swept b x C.step_height z) wide) (own (swept b x C.step_height z) level) in
+    cond_all (λ (w : Way). P w.x)
+      ((p.on_ground || (differ y first.y && (y <? zero64)))
+        && (differ x first.x || differ z first.z))
+      (cond (distance (second.x, second.z) ≤? distance (first.x, first.z)) first second) first
+      (cond_all (λ (w : Way). P w.x) (distance (second.x, second.z) ≤? distance (first.x, first.z))
+        first second first_in second_in)
+      first_in
+
+pub kept_within : (M : ℕ) (Q : Block → Type 0) (world : World) (p : Player) (x y z : Float)
+    → ((b : Block) → Q b → Kept (box_of b))
+    → Each Q world
+    → Held_in p.box.X.lo
+    → Held_in p.box.X.hi
+    → Within (at M) x
+    → Within (at M) (way world p x y z).x
+kept_within M Q world p x y z keeps h lo hi X = way_keeps (Within (at M)) world p x y z λ a up.
+    slide_within M (touching world a) (record { X = p.box.X; Y = shift p.box.Y up; Z = p.box.Z }) x
+      (all_near Kept Q world a keeps h) lo hi X
+
+pub way_within : (M gap : ℕ) (world : World) (p : Player) (x y z : Float)
+    → Drop gap world
+    → Held_in p.box.X.lo
+    → Held_in p.box.X.hi
+    → Within (at M) x
+    → Within (at M) (way world p x y z).x
+way_within M gap world p x y z h lo hi X =
+    kept_within M (λ b. Upper b ⊎ Lower gap b) world p x y z (each_kept gap) h lo hi X
 
 abbrev pub Clear : ℕ → Span → Span → Type 0
 Clear gap X Y = (IsFinite X.hi × (val X.hi ≤ nat gap)) ⊎ (val Y.lo < 𝟘)
@@ -324,7 +318,7 @@ pub sinks_through : (gap : ℕ) (world : World) (b a : Box) (d : Float)
     → Clear gap b.X b.Y
     → slide_Y (touching world a) b d ≡ d
 sinks_through gap world b a d h lo low D down clear =
-    go (touching world a) (all_near (Free b d) gap world a each h)
+    go (touching world a) (all_near (Free b d) (λ c. Upper c ⊎ Lower gap c) world a each h)
   where
     under_one : (one : Float) → val one ≡ nat 1 → IsFinite one → (one ≤? b.Y.lo) ≡ false
     under_one one is finite = Signs.is_false _ λ t.
