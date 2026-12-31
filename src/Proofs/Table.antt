@@ -25,6 +25,10 @@ pub both_right : (a b : Bool) → T (a && b) → T b
 both_right true b h = h
 both_right false b h = absurd h
 
+pub both_hold : (a b : Bool) → T a → T b → T (a && b)
+both_hold true b A B = B
+both_hold false b A B = absurd A
+
 pub all_hold : (k : ℕ) (f : ℕ → Bool) → T (all_bits k f) → (i : ℕ) → i < 2 ^ k → T (f i)
 all_hold zero f h i less = subst (λ (n : ℕ). T (f n)) (omega only less) h
 all_hold (suc k) f h i less =
