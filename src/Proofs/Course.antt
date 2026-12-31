@@ -1,0 +1,152 @@
+-- The course of a jump, tick by tick: its exact heights, and bounds on how far and how fast.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌^◌
+from RattleFloats.Ieee use Float
+from RattleFloats.Support.Numbers use T, leb
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
+from Rattlecraft.Game.Tick use settle
+from Rattlecraft.Game.World use Span, stop
+from Rattlecraft.Proofs.Blocks use ground
+from Rattlecraft.Proofs.Motion use cond_by
+from Rattlecraft.Proofs.Push use air_push, boost, ground_push
+from Rattlecraft.Proofs.Table use both_left, both_right
+from Rattlecraft.Proofs.Units use fits_in
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+-- ---- Heights
+
+-- The top of the layer, and the fall speed of a player who stands on it
+abbrev pub one : Float
+one = ground.hi
+
+abbrev pub fallen_speed : Float → Float
+fallen_speed d = (d ⊖ C.gravity) ⊗ C.fall_drag
+
+abbrev pub rest : Float
+rest = fallen_speed zero64
+
+abbrev pub height_after : (y up d : Float) → Float
+height_after y up d = (y ⊕ up) ⊕ d
+
+-- The height and the motion after k + 1 ticks of a jump
+unfoldable pub arc : ℕ → Float × Float
+arc zero = (height_after one zero64 C.jump_speed, fallen_speed C.jump_speed)
+arc (suc k) =
+    let d = settle (arc k).1 in (height_after (arc k).0 zero64 d, fallen_speed d)
+
+-- Whether a player at height y moves by d without meeting the layer
+abbrev pub frees : (y d : Float) → Bool
+frees y d = cond (zero64 <? d) (not (d <? zero64)) (cond (d <? zero64) (not (d <? (one ⊖ y))) true)
+
+pub free_stop : (y d top : Float)
+    → T (frees y d)
+    → (top ≤? zero64) ≡ false
+    → stop (record { lo = y; hi = top; }) ground d ≡ d
+free_stop y d top free above =
+    cond_by (λ e. e ≡ d) ((zero64 <? d) && (top ≤? zero64)) _ _
+      (λ t. absurd (subst T above (both_right (zero64 <? d) _ t)))
+      λ _.
+        cond_by (λ e. e ≡ d) ((d <? zero64) && (one ≤? y)) _ d
+          (λ behind.
+            cond_by (λ e. e ≡ d) (d <? (one ⊖ y)) (one ⊖ y) d
+              (λ short. absurd (go (zero64 <? d) (d <? zero64) (d <? (one ⊖ y)) free
+                (both_left _ (one ≤? y) behind) short))
+              λ _. refl)
+          λ _. refl
+  where
+    go : (u v w : Bool) → T (cond u (not v) (cond v (not w) true)) → T v → ¬ T w
+    go true true w h v t = h
+    go true false w h v t = absurd v
+    go false true true h v t = h
+    go false true false h v t = absurd t
+    go false false w h v t = absurd v
+
+-- A tick in the air
+abbrev pub flies : ℕ → Bool
+flies k =
+    let y = (arc k).0 in
+    let d = settle (arc k).1 in
+    (frees y d && not ((y ⊕ d) <? one)) && (fits_in d 65536 && (zero64 <? y))
+
+-- ---- How far, and how fast
+
+abbrev pub air_units : ℕ
+air_units = 59638
+
+abbrev pub ground_units : ℕ
+ground_units = 35783
+
+-- What is left of a speed, rounded up
+abbrev pub slowed : (speed drag : ℕ) → ℕ
+slowed speed drag = N.◌/◌ (N.◌+◌ (N.◌*◌ speed drag) 65535) 65536
+
+-- A player who has just landed is faster than one who has walked on.
+abbrev pub stand_at : (landed : Bool) → ℕ × ℕ
+stand_at true = (20960, 19080)
+stand_at false = (27640, 15100)
+
+abbrev pub leap_speed : Bool → ℕ
+leap_speed landed = N.◌+◌ (N.◌+◌ (stand_at landed).1 boost) ground_push
+
+unfoldable pub course : Bool → ℕ → ℕ × ℕ
+course landed zero =
+    (N.◌+◌ (stand_at landed).0 (leap_speed landed), slowed (leap_speed landed) ground_units)
+course landed (suc k) =
+    let (far, speed) = course landed k in
+    (N.◌+◌ far (N.◌+◌ speed air_push), slowed (N.◌+◌ speed air_push) air_units)
+
+abbrev pub bounded : Bool → ℕ → Bool
+bounded landed k =
+    leb (course landed k).0 286200 && (leb (course landed k).1 30000 && leb 3277 (course landed k).1)
+
+-- ---- The whole jump, by computation
+
+every : ℕ → (ℕ → Bool) → Bool
+every zero f = true
+every (suc n) f = f n && every n f
+
+every_holds : (n : ℕ) (f : ℕ → Bool) → T (every n f) → (k : ℕ) → N.◌<◌ k n → T (f k)
+unfolding every
+every_holds zero f h k less = absurd (omega only less)
+every_holds (suc n) f h k less =
+    let here : (k ≡ n) ⊎ N.◌<◌ k n = omega in
+    elim here [
+      | inl e ↦ subst (λ (j : ℕ). T (f j)) (sym e) (both_left _ (every n f) h)
+      | inr low ↦ every_holds n f (both_right (f n) _ h) k low
+    ]
+
+all_fly : T (every 10 flies)
+unfolding every arc
+all_fly = tt
+
+all_bounded : (landed : Bool) → T (every 11 (bounded landed))
+unfolding every course
+all_bounded true = tt
+all_bounded false = tt
+
+pub in_flight : (k : ℕ) → N.◌<◌ k 10 → T (flies k)
+in_flight k h = every_holds 10 flies all_fly k h
+
+pub on_course : (landed : Bool) (k : ℕ) → N.◌<◌ k 11 → T (bounded landed k)
+on_course landed k h = every_holds 11 (bounded landed) (all_bounded landed) k h
+
+-- The twelfth tick reaches the layer.
+abbrev pub last_height : Float
+last_height = (arc 10).0
+
+abbrev pub last_fall : Float
+last_fall = settle (arc 10).1
+
+pub last_stop : (top : Float)
+    → stop (record { lo = last_height; hi = top; }) ground last_fall ≡ one ⊖ last_height
+unfolding arc
+last_stop top = refl
+
+pub last_lands : height_after last_height zero64 (one ⊖ last_height) ≡ one
+unfolding arc
+last_lands = refl

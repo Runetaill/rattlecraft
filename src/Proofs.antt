@@ -8,3 +8,4 @@ pub mod Signs
 pub mod Blocks
 pub mod Ways
 pub mod Body
+pub mod Course
