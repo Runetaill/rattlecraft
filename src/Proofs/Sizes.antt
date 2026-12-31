@@ -1,0 +1,79 @@
+-- Upper bounds that survive rounding: no operation passes a bound that its format holds exactly.
+
+from RattleFloats.Ieee use Float, Format, binary32, binary64
+use RattleFloats.Ieee as F
+from RattleFloats.Proofs.FloatOps use InRange, add_val, div_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.Held use Held, fl_stays
+from RattleFloats.Proofs.Rounding use fl_mono
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Value use IsFinite, fl, largest, val
+from reals.Rational.Rat use abs, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Rational.RatLaws use ℚ_algebra
+from reals.Solver.Order use
+    abs-add, abs-mul, abs-neg, abs-≤, abs_nonneg, mul_mono₂, neg-≤-abs, ≤-abs
+from std.Path use ap, subst, subst₂, sym, ◌∙◌, ◌≡◌
+
+-- x is finite, and at most c in size.
+abbrev pub Within : ℚ → Float → Type 0
+Within c x = IsFinite x × (abs (val x) ≤ c)
+
+-- A bound that a format holds.
+abbrev pub Cap : Format → ℚ → Type 0
+Cap f c = Held f c × (c ≤ largest f)
+
+pub up_to : (x c : ℚ) → abs x ≤ c → (x ≤ c) × (neg x ≤ c)
+up_to x c h =
+    (lin (≤-abs ℚ_algebra x & h) (reify atom) unfold follows in tt,
+      lin (neg-≤-abs ℚ_algebra x & h) (reify atom) unfold follows in tt)
+
+pub in_range : (f : Format) (x c : ℚ) → Cap f c → abs x ≤ c → InRange f x
+in_range f x c (_, top) h =
+    let (over, under) = up_to x c h in
+    (lin (under & top) (reify atom) unfold follows in tt,
+      lin (over & top) (reify atom) unfold follows in tt)
+
+mod _ (f : Format) (x y : Float) {a b : ℚ} (c : ℚ) (cap : Cap f c) where
+  rounded_within : (r : Float) (q : ℚ) → IsFinite r × (val r ≡ fl f q) → abs q ≤ c → Within c r
+  rounded_within r q (finite, value) h =
+      (finite, subst (λ z. abs z ≤ c) (sym value) (fl_stays f c q cap.0 h))
+
+  pub add_within : Within a x → Within b y → a + b ≤ c → Within c (F.add f x y)
+  add_within X Y h =
+      let size : abs (val x + val y) ≤ c =
+        lin (abs-add ℚ_algebra (val x) (val y) & X.1 & Y.1 & h) (reify atom) unfold follows in tt in
+      rounded_within _ _ (add_val f x y X.0 Y.0 (in_range f _ c cap size)) size
+
+  pub sub_within : Within a x → Within b y → a + b ≤ c → Within c (F.sub f x y)
+  sub_within X Y h =
+      let size : abs (val x - val y) ≤ c =
+        lin (abs-add ℚ_algebra (val x) (neg (val y)) & abs-neg ℚ_algebra (val y) & X.1 & Y.1 & h)
+          (reify atom) unfold follows in tt in
+      rounded_within _ _ (sub_val f x y X.0 Y.0 (in_range f _ c cap size)) size
+
+  pub mul_within : Within a x → Within b y → a * b ≤ c → Within c (F.mul f x y)
+  mul_within X Y h =
+      let product : abs (val x) * abs (val y) ≤ a * b =
+        mul_mono₂ ℚ_algebra _ _ _ _ (abs_nonneg ℚ_algebra _) (abs_nonneg ℚ_algebra _) X.1 Y.1 in
+      let size : abs (val x * val y) ≤ c =
+        lin (abs-mul ℚ_algebra (val x) (val y) & product & h) (reify atom) unfold follows in tt in
+      rounded_within _ _ (mul_val f x y X.0 Y.0 (in_range f _ c cap size)) size
+
+pub neg_within : {c : ℚ} (x : Float) → Within c x → Within c (F.neg x)
+neg_within {c} x (finite, h) =
+    let (still, value) = neg_val x finite in
+    (still, subst (λ z. abs z ≤ c) (sym value)
+      (lin (abs-neg ℚ_algebra (val x) & h) (reify atom) unfold follows in tt))
+
+-- A sum on one side: x + y stays at most c.
+pub add_below : (f : Format) (x y : Float) (b c : ℚ)
+    → Cap f b
+    → Cap f c
+    → IsFinite x
+    → IsFinite y
+    → abs (val x + val y) ≤ b
+    → val x + val y ≤ c
+    → Within b (F.add f x y) × (val (F.add f x y) ≤ c)
+add_below f x y b c big cap X Y size h =
+    let (finite, value) = add_val f x y X Y (in_range f _ b big size) in
+    ((finite, subst (λ z. abs z ≤ b) (sym value) (fl_stays f b _ big.0 size)),
+      subst₂ ◌≤◌ (sym value) cap.0 (fl_mono f _ _ h))

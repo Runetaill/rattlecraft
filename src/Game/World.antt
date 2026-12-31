@@ -1,0 +1,72 @@
+-- Boxes and blocks, and how a block stops a moving box.
+
+from RattleIeee.Float use Float
+from RattleIntegers.Integer use pos, ℤ, ◌+ℤ◌
+from Rattlecraft.Game.Java use max0, min0, of_ℤ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+pub record Span : Type 0 where
+  pub lo : Float
+  pub hi : Float
+
+pub record Box : Type 0 where
+  pub X : Span
+  pub Y : Span
+  pub Z : Span
+
+-- A full block, by the integers that Minecraft names it by.
+pub record Block : Type 0 where
+  pub x : ℤ
+  pub y : ℤ
+  pub z : ℤ
+
+-- All blocks are full cubes that are no more slippery than stone.
+abbrev pub World : Type 0
+World = List Block
+
+abbrev pub cell : ℤ → Span
+cell n = record { lo = of_ℤ n; hi = of_ℤ (n +ℤ pos 1); }
+
+abbrev pub box_of : Block → Box
+box_of b = record { X = cell b.x; Y = cell b.y; Z = cell b.z; }
+
+abbrev pub shift : Span → Float → Span
+shift s d = record { lo = s.lo ⊕ d; hi = s.hi ⊕ d; }
+
+-- `addCoord`: all that a span sweeps over as it moves by d.
+abbrev pub sweep : Span → Float → Span
+sweep s d = record { lo = s.lo ⊕ min0 d; hi = s.hi ⊕ max0 d; }
+
+abbrev pub meets : Span → Span → Bool
+meets a b = (a.lo <? b.hi) && (b.lo <? a.hi)
+
+abbrev pub hits : Box → Box → Bool
+hits a b = meets a.X b.X && (meets a.Y b.Y && meets a.Z b.Z)
+
+-- `getCollidingBoundingBoxes`
+abbrev pub touching : World → Box → List Box
+touching [] a = []
+touching (b ∷ world) a =
+    cond (hits a (box_of b)) (box_of b ∷ touching world a) (touching world a)
+
+-- `calculateXOffset` and its siblings, once the other two axes overlap: how far `a` gets towards `b`.
+abbrev pub stop : (a b : Span) → Float → Float
+stop a b d =
+    cond ((zero64 <? d) && (a.hi ≤? b.lo)) (cond ((b.lo ⊖ a.hi) <? d) (b.lo ⊖ a.hi) d)
+      (cond ((d <? zero64) && (b.hi ≤? a.lo)) (cond (d <? (b.hi ⊖ a.lo)) (b.hi ⊖ a.lo) d) d)
+
+abbrev pub slide_X : List Box → Box → Float → Float
+slide_X [] a d = d
+slide_X (b ∷ near) a d =
+    slide_X near a (cond (meets a.Y b.Y && meets a.Z b.Z) (stop a.X b.X d) d)
+
+abbrev pub slide_Y : List Box → Box → Float → Float
+slide_Y [] a d = d
+slide_Y (b ∷ near) a d =
+    slide_Y near a (cond (meets a.X b.X && meets a.Z b.Z) (stop a.Y b.Y d) d)
+
+abbrev pub slide_Z : List Box → Box → Float → Float
+slide_Z [] a d = d
+slide_Z (b ∷ near) a d =
+    slide_Z near a (cond (meets a.X b.X && meets a.Y b.Y) (stop a.Z b.Z d) d)

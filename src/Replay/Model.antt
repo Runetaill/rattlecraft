@@ -1,0 +1,84 @@
+-- Ticks that the mod's own movement model played, replayed here bit for bit. Written by `tools/traces.py`.
+
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use Player
+from Rattlecraft.Game.World use World
+from Rattlecraft.Replay.Compare use Row, agree, block, row, standing
+from RattleIntegers.Integer use negsuc, pos
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+world-0 : World
+world-0 =
+    block (negsuc 3) (pos 0) (negsuc 3) ∷
+    block (negsuc 3) (pos 0) (negsuc 2) ∷
+    block (negsuc 3) (pos 0) (negsuc 1) ∷
+    block (negsuc 3) (pos 0) (pos 0) ∷
+    block (negsuc 2) (pos 0) (negsuc 3) ∷
+    block (negsuc 2) (pos 0) (negsuc 2) ∷
+    block (negsuc 2) (pos 0) (negsuc 1) ∷
+    block (negsuc 2) (pos 0) (negsuc 0) ∷
+    block (negsuc 2) (pos 0) (pos 0) ∷
+    block (negsuc 2) (pos 0) (pos 3) ∷
+    block (negsuc 2) (pos 0) (pos 4) ∷
+    block (negsuc 1) (pos 0) (negsuc 3) ∷
+    block (negsuc 1) (pos 0) (negsuc 0) ∷
+    block (negsuc 1) (pos 0) (pos 0) ∷
+    block (negsuc 1) (pos 0) (pos 2) ∷
+    block (negsuc 1) (pos 0) (pos 3) ∷
+    block (negsuc 1) (pos 0) (pos 4) ∷
+    block (negsuc 0) (pos 0) (negsuc 3) ∷
+    block (negsuc 0) (pos 0) (negsuc 2) ∷
+    block (negsuc 0) (pos 0) (negsuc 1) ∷
+    block (negsuc 0) (pos 0) (negsuc 0) ∷
+    block (negsuc 0) (pos 0) (pos 0) ∷
+    block (negsuc 0) (pos 0) (pos 1) ∷
+    block (negsuc 0) (pos 0) (pos 2) ∷
+    block (negsuc 0) (pos 0) (pos 3) ∷
+    block (negsuc 0) (pos 0) (pos 4) ∷
+    block (pos 0) (pos 0) (negsuc 3) ∷
+    block (pos 0) (pos 0) (negsuc 1) ∷
+    block (pos 0) (pos 0) (negsuc 0) ∷
+    block (pos 0) (pos 0) (pos 0) ∷
+    block (pos 0) (pos 0) (pos 1) ∷
+    block (pos 0) (pos 0) (pos 2) ∷
+    block (pos 0) (pos 0) (pos 3) ∷
+    block (pos 0) (pos 0) (pos 4) ∷
+    block (pos 1) (pos 0) (negsuc 2) ∷
+    block (pos 1) (pos 0) (negsuc 1) ∷
+    block (pos 1) (pos 0) (pos 0) ∷
+    block (pos 1) (pos 0) (pos 3) ∷
+    block (pos 1) (pos 0) (pos 4) ∷
+    block (pos 2) (pos 0) (negsuc 3) ∷
+    block (pos 2) (pos 0) (negsuc 2) ∷
+    block (pos 2) (pos 0) (negsuc 1) ∷
+    block (pos 2) (pos 0) (negsuc 0) ∷
+    block (pos 2) (pos 0) (pos 1) ∷
+    block (pos 2) (pos 0) (pos 3) ∷
+    block (pos 2) (pos 0) (pos 4) ∷
+    block (pos 3) (pos 0) (negsuc 3) ∷
+    block (pos 3) (pos 0) (negsuc 2) ∷
+    block (pos 3) (pos 0) (pos 0) ∷
+    block (pos 3) (pos 0) (pos 1) ∷
+    block (pos 3) (pos 0) (pos 2) ∷
+    block (pos 3) (pos 0) (pos 3) ∷
+    block (pos 3) (pos 0) (pos 4) ∷
+    block (pos 4) (pos 0) (negsuc 1) ∷
+    block (pos 4) (pos 0) (negsuc 0) ∷
+    block (pos 4) (pos 0) (pos 1) ∷
+    []
+
+rows-0 : List Row
+rows-0 =
+    row 89 3274758308 13826312311675037833 4609073930584457216 13825130644702630178 4589778536604023736 4614433214063181824 4594611323501010364 4588648704472095064 4599674017386589685 13818174342810144960 2457764 1020591603 ∷
+    row 105 3273307786 13825329450643660263 4610574529951628157 13827032159922580673 4594213711618950194 4615183513746767295 13799683018951700544 4589193733505232309 4598108061816866538 13817786788086018488 0 1017370378 ∷
+    row 40 3270595038 13824143111155798650 4611689026784903725 13828298282756172079 4596586390594673420 4615742266342162990 13817926883499418812 4588797372756330906 4595104603415595319 13817148744392405521 0 1017370378 ∷
+    row 44 3270595038 13823063542190731591 4612060063230219968 13829450454567945651 4598460374035041977 4616113302787479233 13822041413573282662 4588020083327985206 4590650808332220283 13816424268549387608 0 1017370378 ∷
+    row 56 3270595038 13822027123126862976 4612247137844877948 13830453371045291102 4599496793098910592 4616244997728447806 13824047246527973564 4587705952038207321 4569101448040898630 13815337689683435870 0 1017370378 ∷
+    row 120 3267702027 13820589079995701546 4612247137844877948 13830934055955950661 4600455748027896683 4616244997728447806 13825767816951607572 4587142013120009926 13813685773000465449 13814299334040463544 0 1017370378 ∷
+    []
+
+replay-0 : agree sines world-0 (standing 13827283909940881545 4607182418800017408 13818394829689463364 13808850198262352016 4613487458170961920 4601552873181015774) rows-0 ≡ true
+unfolding world-0 rows-0 sines Rattlecraft.Game.SineTable.rows
+replay-0 = refl

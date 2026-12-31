@@ -1,0 +1,77 @@
+-- Java's float and int arithmetic, as Minecraft uses it.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌
+from RattleIeee.Arithmetic use add, mul, sub
+use RattleIeee.Bits
+use RattleIeee.Compare
+from RattleIeee.Convert use of_int, rounded, to_signed
+from RattleIeee.Float use Float, binary32, binary64, fin
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from std.Bool use Bool, cond, false, not
+
+-- A `double` or a `float`, by its bits.
+abbrev pub f64 : ℕ → Float
+f64 = Bits.of_bits binary64
+
+abbrev pub f32 : ℕ → Float
+f32 = Bits.of_bits binary32
+
+abbrev pub zero64 : Float
+zero64 = fin false 0 (pos 0)
+
+infixl 6 ◌⊕◌ ◌⊖◌ ◌+ᶠ◌ ◌-ᶠ◌
+infixl 7 ◌⊗◌ ◌×ᶠ◌
+
+-- `double` arithmetic.
+abbrev pub ◌⊕◌ : Float → Float → Float
+a ⊕ b = add binary64 a b
+
+abbrev pub ◌⊖◌ : Float → Float → Float
+a ⊖ b = sub binary64 a b
+
+abbrev pub ◌⊗◌ : Float → Float → Float
+a ⊗ b = mul binary64 a b
+
+-- `float` arithmetic.
+abbrev pub ◌+ᶠ◌ : Float → Float → Float
+a +ᶠ b = add binary32 a b
+
+abbrev pub ◌-ᶠ◌ : Float → Float → Float
+a -ᶠ b = sub binary32 a b
+
+abbrev pub ◌×ᶠ◌ : Float → Float → Float
+a ×ᶠ b = mul binary32 a b
+
+-- Comparisons.
+infix 4 ◌<?◌ ◌≤?◌
+
+abbrev pub ◌<?◌ : Float → Float → Bool
+a <? b = Compare.lt a b
+
+abbrev pub ◌≤?◌ : Float → Float → Bool
+a ≤? b = Compare.le a b
+
+abbrev pub same : Float → Float → Bool
+same a b = Compare.eq a b
+
+abbrev pub differ : Float → Float → Bool
+differ a b = Compare.ne a b
+
+-- `Math.min(x, 0.0)` and `Math.max(x, 0.0)`, up to the sign of a zero.
+abbrev pub min0 : Float → Float
+min0 x = cond (x <? zero64) x zero64
+
+abbrev pub max0 : Float → Float
+max0 x = cond (zero64 <? x) x zero64
+
+-- `(double) i`.
+abbrev pub of_ℤ : ℤ → Float
+of_ℤ = of_int binary64
+
+-- `(int) x & 65535`. The cast rounds toward zero and saturates, and NaN becomes 0.
+abbrev pub low_bits : ℤ → ℕ
+low_bits (pos n) = n % 65536
+low_bits (negsuc n) = 65535 - n % 65536
+
+abbrev pub index_of : Float → ℕ
+index_of x = low_bits (to_signed 31 x)

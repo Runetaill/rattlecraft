@@ -1,0 +1,115 @@
+-- Plays recorded inputs, and compares each tick with what was recorded.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌
+use RattleIeee.Bits
+from RattleIeee.Float use Float, binary32, binary64
+from RattleIntegers.Integer use ℤ
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use f32, f64, zero64
+from Rattlecraft.Game.Tick use Input, Player, Sines, tick
+from Rattlecraft.Game.World use Block, World
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub block : (x y z : ℤ) → Block
+block x y z = record { x = x; y = y; z = z; }
+
+-- The keys (1 forward, 2 back, 4 left, 8 right, 16 jump, 32 sneak, 64 sprint), the yaw's bits, the
+-- box's and the motion's, the flags and timers in one number, and the push in the air.
+pub record Row : Type 0 where
+  pub keys : ℕ
+  pub yaw : ℕ
+  pub x0 : ℕ
+  pub y0 : ℕ
+  pub z0 : ℕ
+  pub x1 : ℕ
+  pub y1 : ℕ
+  pub z1 : ℕ
+  pub vx : ℕ
+  pub vy : ℕ
+  pub vz : ℕ
+  pub flags : ℕ
+  pub push : ℕ
+
+abbrev pub row : (keys yaw x0 y0 z0 x1 y1 z1 vx vy vz flags push : ℕ) → Row
+row keys yaw x0 y0 z0 x1 y1 z1 vx vy vz flags push = record {
+  keys = keys;
+  yaw = yaw;
+  x0 = x0;
+  y0 = y0;
+  z0 = z0;
+  x1 = x1;
+  y1 = y1;
+  z1 = z1;
+  vx = vx;
+  vy = vy;
+  vz = vz;
+  flags = flags;
+  push = push;
+}
+
+-- A player who stands still in a box, ready to jump.
+abbrev pub standing : (x0 y0 z0 x1 y1 z1 : ℕ) → Player
+standing x0 y0 z0 x1 y1 z1 = record {
+  box = record {
+    X = record { lo = f64 x0; hi = f64 x1; };
+    Y = record { lo = f64 y0; hi = f64 y1; };
+    Z = record { lo = f64 z0; hi = f64 z1; };
+  };
+  vx = zero64;
+  vy = f64 13813685773000465449;
+  vz = zero64;
+  on_ground = true;
+  against_wall = false;
+  sprinting = false;
+  push = C.air_push;
+  jump_wait = 0;
+  sneaked = false;
+  went = false;
+  tap_time = 0;
+  sprint_time = 0;
+}
+
+abbrev pub held : ℕ → ℕ → Bool
+held keys k = eqb (keys / 2 ^ k % 2) 1
+
+abbrev pub input : Row → Input
+input r = record {
+  forward = held r.keys 0;
+  back = held r.keys 1;
+  left = held r.keys 2;
+  right = held r.keys 3;
+  jump = held r.keys 4;
+  sneak = held r.keys 5;
+  sprint = held r.keys 6;
+  yaw = f32 r.yaw;
+}
+
+abbrev pub flag : Bool → ℕ → ℕ
+flag b n = cond b n 0
+
+abbrev pub is : Float → ℕ → Bool
+is x n = eqb (Bits.to_bits binary64 x) n
+
+abbrev pub matches : Player → Row → Bool
+matches p r =
+    is p.box.X.lo r.x0
+    && is p.box.Y.lo r.y0
+    && is p.box.Z.lo r.z0
+    && is p.box.X.hi r.x1
+    && is p.box.Y.hi r.y1
+    && is p.box.Z.hi r.z1
+    && is p.vx r.vx
+    && is p.vy r.vy
+    && is p.vz r.vz
+    && eqb (Bits.to_bits binary32 p.push) r.push
+    && eqb (flag p.on_ground 1 + flag p.against_wall 2 + flag p.sprinting 4 + 16 * p.jump_wait
+          + 256 * p.tap_time
+          + 4096 * p.sprint_time)
+        r.flags
+
+abbrev pub agree : Sines → World → Player → List Row → Bool
+agree table world p [] = true
+agree table world p (r ∷ rows) =
+    let next = tick table world p (input r) in cond (matches next r) (agree table world next rows) false

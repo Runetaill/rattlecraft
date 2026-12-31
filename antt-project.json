@@ -1,0 +1,14 @@
+{
+  "name": "Rattlecraft",
+  "mounts": {
+    "RattleFloats": "../ext/rattle/rattle/logic/floats",
+    "RattleIeee": "../ext/rattle/rattle/logic/semantics/ieee",
+    "RattleIntegers": "../ext/rattle/rattle/logic/semantics/integers",
+    "RattleSep": "../ext/rattle/rattle/logic/sep",
+    "RattleTriples": "../ext/rattle/rattle/logic/triples",
+    "native": "../ext/rattle/antt/lib/native",
+    "reals": "../ext/rattle/antt/lib/reals",
+    "std": "../ext/rattle/antt/lib"
+  },
+  "native-extensions": ["nat"]
+}
