@@ -1,0 +1,53 @@
+# Rattlecraft
+
+Proofs about Minecraft 1.8.9 parkour that a machine has checked, written for [Rattle](https://github.com/anthropics/rattle) and its proof checker AnTT.
+
+## What is proved
+
+**`five_blocks`** ([src/FiveBlocks.antt](src/FiveBlocks.antt)): no input gets a player over a flat gap of 5 blocks, whatever the run-up. It covers every combination of W, A, S, D, jump, sneak and sprint, every yaw a float can hold, in every tick, and every shape of floor on one level.
+
+**`four_blocks`** ([src/FourBlocks.antt](src/FourBlocks.antt)): a gap of 4 blocks can be crossed. The checker plays 17 ticks of W and sprint with one jump, from a player who stands still, and the player lands on the far side.
+
+### Exact conditions of `five_blocks`
+
+- The floor is any set of full blocks on one level, none of them in the 5 columns of the gap. There are no other blocks: no ceiling, no walls, no steps.
+- All blocks are as slippery as stone. There is no ice, slime, soul sand, water, ladder, web, potion effect, knockback or piston.
+- The player starts at rest on the near side, at most 8,388,608 blocks from the gap, with a normal hitbox.
+- The run lasts at most 4,194,304 ticks, about 58 hours. 1.8.9 rounds both ends of the hitbox on their own in every tick, so a hitbox can get wider over time, and the proof has to limit how much.
+- "Crossed" means: on the ground, with the front of the hitbox at or past the edge of the far side.
+
+## What you have to trust
+
+- **The model of the game.** [src/Game/Tick.antt](src/Game/Tick.antt) is written by hand. It is compared bit for bit with the movement model of [ParkourCalculatorMod](https://github.com/Runetaill/ParkourCalculatorMod) on random floors, keys and yaws; four of these comparisons are in [src/Replay](src/Replay) and run with every check. It is not compared with recordings of the game itself.
+- **The sine table.** [src/Game/SineTable.antt](src/Game/SineTable.antt) holds the 65,536 values that Java computes for the game.
+- **Sneaking at an edge.** The game pulls a sneaking player back in a loop without a limit. The model stops after 1,000 rounds of 0.05 blocks.
+- **The checker**: AnTT, with its built-in arithmetic on whole numbers. No axioms are added here.
+
+## Check it
+
+This needs x86-64 Linux, git, a C compiler and [rustup](https://rustup.rs). The checker takes about 15 minutes and 9 GiB of memory to build once, the check itself a few seconds.
+
+```bash
+./setup.sh
+./check.sh
+```
+
+The check is passed when it ends with exit status 0 and `0 not` admitted.
+
+## Where to find what
+
+| Path | Content |
+| --- | --- |
+| `src/Game` | the movement tick: keys, sprint, jump, collisions, step up, sneaking |
+| `src/Replay` | recorded ticks of the mod's model that the tick has to match |
+| `src/Proofs/Units`, `Sizes`, `Signs` | bounds that rounding never passes, in steps of 1/65536 block |
+| `src/Proofs/Table`, `Turn`, `Push` | the most that keys, yaw and a sprint jump add to the speed |
+| `src/Proofs/Blocks`, `Ways` | how one level of blocks stops a move, with the step up at an edge |
+| `src/Proofs/Body` | how far and how wide a hitbox gets |
+| `src/Proofs/Course` | the exact heights of a jump, and the farthest and fastest a player can be in each tick |
+| `src/Proofs/Phase`, `Steps`, `Falling`, `Jump` | a player always stands on the near side, is at one tick of a jump, or has fallen; every tick keeps it that way |
+| `tools` | writes the sine table and the recorded ticks from the mod's Java classes, and finds the 4 block jump |
+
+## How the proof works
+
+The heights of a jump are always the same 12 floats, so the checker computes them. The sideways speed depends on the keys and the yaw, so it is only bounded: a player who has just landed is slower than 19080/65536 blocks per tick, and from there every tick of the next jump adds at most a known push. Added up over a whole jump, the front of the hitbox stays short of 5 blocks, and the landing speed is back under the same bound. So more jumps in the run-up do not help.

@@ -1,5 +1,3 @@
--- Plays recorded inputs, and compares each tick with what was recorded.
-
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌^◌
 use RattleIeee.Bits
 from RattleIeee.Float use Float, binary32, binary64
@@ -15,8 +13,6 @@ from std.List use List, [], ◌∷◌
 abbrev pub block : (x y z : ℤ) → Block
 block x y z = record { x = x; y = y; z = z; }
 
--- The keys (1 forward, 2 back, 4 left, 8 right, 16 jump, 32 sneak, 64 sprint), the yaw's bits, the
--- box's and the motion's, the flags and timers in one number, and the push in the air.
 pub record Row : Type 0 where
   pub keys : ℕ
   pub yaw : ℕ
@@ -49,7 +45,6 @@ row keys yaw x0 y0 z0 x1 y1 z1 vx vy vz flags push = record {
   push = push;
 }
 
--- A player who stands still in a box, ready to jump.
 abbrev pub standing : (x0 y0 z0 x1 y1 z1 : ℕ) → Player
 standing x0 y0 z0 x1 y1 z1 = record {
   box = record {

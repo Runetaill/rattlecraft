@@ -1,41 +1,32 @@
--- Whatever the angle, even an infinite one or no number at all, the sine and the cosine that the
--- game looks up are at most 1, and together not much more than the square root of 2.
-
 use Prim.Native.Nat as N
 use native.Nat as NatL
 from Prim.Native.Nat use min, suc, zero, ℕ, ◌%◌, ◌^◌
-from RattleFloats.Ieee use Float, add, binary32, binary64, down, fin, inf, low, nan, prec, to_signed, up
+from RattleFloats.Ieee use Float, binary32, down, fin, inf, low, nan, prec, to_signed, up
 from RattleFloats.Proofs.FloatOps use InRange, add_val
 from RattleFloats.Proofs.Fractions use //_le_iff, //_same
 from RattleFloats.Proofs.Held use Held, Held-power, abs_cases
 from RattleFloats.Proofs.Rounding use fl_error_in_binade, fl_mono
 from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌
-from RattleFloats.Support.Numbers use T, pow_pos
+from RattleFloats.Support.Numbers use pow_pos
 from RattleFloats.Value use HasVal, IsFinite, fl, largest, step, val
 from RattleIntegers.Integer use neg_ℤ, negsuc, pos, ℤ
 from RattleSep.Proofs.Ieee.Fits use down_pos
 from RattleSep.Proofs.Ieee.Numbers use leb→le
 use Rattlecraft.Game.Constants as C
 from Rattlecraft.Game.Java use index_of, low_bits, ◌+ᶠ◌
-from Rattlecraft.Game.SineTable use sines
-from Rattlecraft.Proofs.Sizes use Within
-from Rattlecraft.Proofs.Table use
-    entry, entry_most, entry_within, first_small, last_small, quarter_apart, widest
-from Rattlecraft.Proofs.Units use at
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
-from reals.Rational.RatLaws use nat-add, nat-mul, nat_mono, nat_reflects, ≤_dec, ℚ_algebra
-from std.Bool use Bool, false, true
+from Rattlecraft.Proofs.Table use entry, entry_most, first_small, last_small, quarter_apart, widest
+from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use nat-add, nat_mono, nat_reflects
+from std.Bool use false, true
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
--- An index at one of the table's ends
 abbrev pub AtEnd : ℕ → Type 0
 AtEnd i = (i ≡ 0) ⊎ (i ≡ 65535)
 
 abbrev middle : ℕ
 middle = 2 ^ 31
 
--- The number that an index comes from, moved up by 2 ^ 31, which keeps its low bits
 abbrev Near : ℕ → ℚ → ℕ → Type 0
 Near i x n =
     (i ≡ n % 65536) × (N.◌≤◌ (N.◌+◌ n 2) (2 ^ 32)) × (nat n ≤ x + nat middle + 𝟙)
@@ -89,8 +80,6 @@ index_near (fin true m e) h =
 index_near (inf _) h = absurd h
 index_near (nan _ _ _) h = absurd h
 
--- ---- A quarter turn on
-
 abbrev pub Turned : ℕ → ℕ → Type 0
 Turned i j = N.◌≤◌ (N.◌+◌ (entry i) (entry j)) widest
 
@@ -116,14 +105,12 @@ quarter_value : val C.quarter_steps ≡ turn
 unfolding val turn
 quarter_value = refl
 
--- 2 ^ 31 is held, and floats below it lie at most 128 apart.
 middle_held : Held binary32 (nat middle)
 middle_held = 
     let one : step binary32 (low binary32) ≡ 𝟙 = //_same _ _ _ _ (pow_pos (low binary32)) omega omega in
     subst (Held binary32) (lin (multiple (nat middle) one) (reify atom) unfold follows in tt)
       (Held-power binary32 31 (low binary32))
 
--- The step from 2 ^ 30 to 2 ^ 31
 coarse : ℕ
 coarse = N.◌+◌ (low binary32) 7
 

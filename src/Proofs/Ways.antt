@@ -1,25 +1,22 @@
--- Where one move of a player can end over the layer.
-
 from Prim.Native.Nat use ℕ
 from RattleFloats.Ieee use Float, neg
 from RattleFloats.Proofs.FloatOps use eq_iff
 from RattleFloats.Support.Numbers use T
-from RattleFloats.Value use IsFinite, val
+from RattleFloats.Value use IsFinite
 use Rattlecraft.Game.Constants as C
-from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌
 from Rattlecraft.Game.Tick use Player, Way, distance, slide, stepped, straight, swept, way
 from Rattlecraft.Game.World use Box, Span, World, meets, shift, slide_X, slide_Y, slide_Z, stop, sweep, touching
 from Rattlecraft.Proofs.Blocks use
-    Gap, Left, Right, Solids, Under, blocks, clear_X, clear_Z, free_Y, ground, hit_X, hit_Z, near_solid
+    Gap, Left, Right, Solids, blocks, clear_X, clear_Z, free_Y, ground, hit_X, hit_Z, near_solid
 from Rattlecraft.Proofs.Motion use cond_all, cond_by
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Table use both_left, both_right
-from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, false, ◌&&◌, ◌||◌
 from std.List use List
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
--- A finite float does not differ from itself.
 pub same_self : (x : Float) → IsFinite x → differ x x ≡ false
 same_self x finite = ap (λ b. std.Bool.not b) (Signs.is_true _ ((eq_iff x x finite finite).1 refl))
 
@@ -43,14 +40,12 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
         (sym far)
         (ap {B = Float × Float} (λ s. (x, s)) side)
 
-  -- What the move meets on its way
   abbrev pub close : List Box
   close = touching world (swept b x d z)
 
   pub solids : Solids gap close
   solids = near_solid gap world (swept b x d z) gapped
 
-  -- `way`, by the way without a step
   choose : Way → Way
   choose first =
       cond ((p.on_ground || (differ d first.y && (d <? zero64)))
@@ -59,7 +54,6 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
           (stepped world b x z))
         first
 
-  -- Without a step a player who is not stopped falls or rises as far as they want.
   pub plain_way :
       p.on_ground ≡ false
       → slide_Y close b d ≡ d
@@ -78,7 +72,6 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
         (λ t. absurd (subst T still (both_left _ (differ x first.x || differ z first.z) t)))
         (λ _. (refl, falls))
 
-  -- A player who ends above the layer gets as far sideways as they want.
   pub clear_way : (e : Float)
       → IsFinite x
       → IsFinite z
@@ -99,12 +92,10 @@ mod _ (gap : ℕ) (world : World) (gapped : Gap gap world) (p : Player) (x d z :
           (λ t. absurd (subst T same (both_right (p.on_ground || (differ d e && (d <? zero64))) _ t)))
           λ _. refl)
 
-  -- What a player runs into beside them
   abbrev pub Caught : Type 0
   Caught =
       (s : Span) × (Left s ⊎ Right gap s) × (T (blocks b.X s x) ⊎ T (meets (shift b.X x) s))
 
-  -- On the ground, with nothing below, the player falls, or steps back up beside what they ran into.
   pub step_way : (x_finite : IsFinite x)
       → (z_finite : IsFinite z)
       → slide_Y close b d ≡ d

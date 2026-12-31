@@ -1,6 +1,3 @@
--- One tick of Minecraft 1.8.9's player movement, from `EntityPlayerSP.onLivingUpdate` down to
--- `Entity.moveEntity`, on full blocks in the open: no water, ladders, webs, effects or flying.
-
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌
 from RattleIeee.Arithmetic use div, sqrt
 from RattleIeee.Convert use rounded
@@ -14,7 +11,6 @@ from native.Bool use eqb
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 
--- What a player holds down in one tick, and where they look.
 pub record Input : Type 0 where
   pub forward : Bool
   pub back : Bool
@@ -33,29 +29,21 @@ pub record Player : Type 0 where
   pub on_ground : Bool
   pub against_wall : Bool
   pub sprinting : Bool
-  -- how hard the player pushes in the air
   pub push : Float
-  -- ticks until a held jump key works again
   pub jump_wait : ℕ
-  -- whether the last tick sneaked, and whether it ran forward
   pub sneaked : Bool
   pub went : Bool
-  -- ticks that a double tap still has, and that the sprint still has
   pub tap_time : ℕ
   pub sprint_time : ℕ
 
--- The game's table of sines, with 65536 entries.
 abbrev pub Sines : Type 0
 Sines = ℕ → Float
 
--- `MathHelper.sin` and `cos`
 abbrev pub sin : Sines → Float → Float
 sin table r = table (index_of (r ×ᶠ C.steps_per_radian))
 
 abbrev pub cos : Sines → Float → Float
 cos table r = table (index_of ((r ×ᶠ C.steps_per_radian) +ᶠ C.quarter_steps))
-
--- ---- The keys
 
 abbrev pub axis : Bool → Bool → Float
 axis true false = f32 1065353216
@@ -63,12 +51,10 @@ axis false true = f32 3212836864
 axis true true = zero64
 axis false false = zero64
 
--- `moveForward` and `moveStrafe`, with the 0.98 of `onLivingUpdate`
 abbrev pub pressed : Bool → Bool → (sneak : Bool) → Float
 pressed plus minus sneak =
     cond sneak (axis plus minus ×ᶠ C.sneak_scale) (axis plus minus) ×ᶠ C.key_scale
 
--- Whether `moveForward` is at least 0.8.
 abbrev pub goes : Input → Bool
 goes i = i.forward && (not i.back && not i.sneak)
 
@@ -76,13 +62,11 @@ abbrev pub positive : ℕ → Bool
 positive zero = false
 positive (suc n) = true
 
--- The sprint after a tick's keys, with the times that are left to tap and to sprint.
 pub record Sprint : Type 0 where
   pub on : Bool
   pub tap : ℕ
   pub time : ℕ
 
--- The sprint ends after 600 ticks.
 abbrev pub aged : Player → Sprint
 aged p = record {
   on = cond (eqb p.sprint_time 1) false p.sprinting;
@@ -110,8 +94,6 @@ broken p i s =
 abbrev pub sprint_after : Player → Input → Sprint
 sprint_after p i = broken p i (held i (tapped p i (aged p)))
 
--- ---- The motion that the keys give
-
 abbrev pub settle : Float → Float
 settle v = cond (with_sign false v <? C.least_motion) zero64 v
 
@@ -128,7 +110,6 @@ abbrev pub friction : Player → (sprints : Bool) → Float
 friction p sprints =
     cond p.on_ground (cond sprints C.run_speed C.walk_speed ×ᶠ C.ground_grip) p.push
 
--- `moveFlying`: what the keys are multiplied by, so that the push is no longer than `grip`
 abbrev pub reach : (strafe ahead : Float) → Float
 reach strafe ahead =
     let length = rounded binary32 (sqrt binary64 ((strafe ×ᶠ strafe) +ᶠ (ahead ×ᶠ ahead))) in
@@ -140,7 +121,6 @@ pushes strafe ahead = C.least_push ≤? ((strafe ×ᶠ strafe) +ᶠ (ahead ×ᶠ
 abbrev pub part : (key strafe ahead grip : Float) → Float
 part key strafe ahead grip = key ×ᶠ div binary32 grip (reach strafe ahead)
 
--- The yaw in radians, which `moveFlying` works out in its own way
 abbrev pub radians : Float → Float
 radians yaw = div binary32 (yaw ×ᶠ C.pi) C.half_turn
 
@@ -180,13 +160,10 @@ steered table p i sprints m =
       })
       m
 
--- ---- `moveEntity`
-
 abbrev pub empty : List Box → Bool
 empty [] = true
 empty (b ∷ near) = false
 
--- Whether nothing holds a sneaking player who moves by x and z.
 abbrev pub drops : World → Box → (x z : Float) → Bool
 drops world b x z =
     empty (touching world (record {
@@ -200,7 +177,6 @@ pull v =
     cond ((v <? C.sneak_step) && (neg C.sneak_step ≤? v)) zero64
       (cond (zero64 <? v) (v ⊖ C.sneak_step) (v ⊕ C.sneak_step))
 
--- The game's three loops. Each round takes 0.05 off, and `rounds` is more than any motion needs.
 abbrev pub stay_x : ℕ → World → Box → (x : Float) → Float
 stay_x zero world b x = x
 stay_x (suc n) world b x =
@@ -225,7 +201,6 @@ abbrev pub stay : World → Box → (x z : Float) → Float × Float
 stay world b x z =
     stay_both rounds world b (stay_x rounds world b x) (stay_z rounds world b z)
 
--- How far a box gets sideways, x first, once it is lifted by `up`.
 abbrev pub slide : List Box → Box → (up x z : Float) → Float × Float
 slide near b up x z =
     let lifted = shift b.Y up in
@@ -238,7 +213,6 @@ swept b x y z = record { X = sweep b.X x; Y = sweep b.Y y; Z = sweep b.Z z; }
 abbrev pub distance : Float × Float → Float
 distance way = (way.0 ⊗ way.0) ⊕ (way.1 ⊗ way.1)
 
--- Where a move ends: how far it lifted the box, and then moved it.
 pub record Way : Type 0 where
   pub up : Float
   pub x : Float
@@ -251,7 +225,6 @@ straight world b x y z =
     let fall = slide_Y near b y in
     let way = slide near b fall x z in record { up = zero64; x = way.0; y = fall; z = way.1; }
 
--- Up by a step, sideways, and down again. The game tries two heights and keeps the longer way.
 abbrev pub stepped : World → Box → (x z : Float) → Way
 stepped world b x z =
     let near = touching world (swept b x C.step_height z) in
@@ -288,16 +261,12 @@ moved b w = record {
 abbrev pub kept : (wanted got motion : Float) → Float
 kept wanted got motion = cond (differ wanted got) zero64 motion
 
--- ---- The tick
-
 abbrev pub drag : Player → Float
 drag p = cond p.on_ground C.ground_drag C.air_drag
 
--- The motion that a tick's keys lead to
 abbrev pub motion : Sines → Player → Input → (sprints : Bool) → Motion
 motion table p i sprints = steered table p i sprints (jumped table p i sprints)
 
--- How far the player tries to get sideways: a sneaking one stays on their block.
 abbrev pub aim : World → Player → Input → Motion → Float × Float
 aim world p i m = cond (p.on_ground && i.sneak) (stay world p.box m.x m.z) (m.x, m.z)
 

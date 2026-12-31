@@ -1,10 +1,8 @@
--- One layer of blocks with a gap in it, and how it stops a moving box.
-
 use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Prim.Native.Nat use suc, ℕ, ◌^◌
 from RattleFloats.Ieee use Float
 from RattleFloats.Proofs.Whole use int, of_int_exact
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Solve.Rat use atom, follows, lin
 from RattleFloats.Support.Numbers use T, leb
 from RattleSep.Proofs.Ieee.Numbers use leb→le
 from RattleFloats.Value use IsFinite, val
@@ -14,18 +12,16 @@ from Rattlecraft.Game.World use
     Block, Box, Span, World, box_of, cell, hits, meets, slide_X, slide_Y, slide_Z, stop, touching
 from Rattlecraft.Proofs.Motion use cond_all, cond_by
 from Rattlecraft.Proofs.Table use both_hold, both_left, both_right
-from reals.Rational.Rat use nat, neg, 𝟘, 𝟙, ◌<◌, ◌≤◌
+from reals.Rational.Rat use nat, 𝟘, ◌≤◌
 from reals.Rational.RatLaws use nat_mono
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use refl, subst, sym, ◌≡◌
 
--- The world's edge, further out than the game lets a player go
 abbrev pub edge : ℕ
 edge = 30000000
 
--- A block on layer 0, either below x = 0 or from x = `gap` on
 abbrev pub Beside : (gap : ℕ) → ℤ → Type 0
 Beside gap (negsuc n) = N.◌<◌ n edge
 Beside gap (pos n) = N.◌≤◌ gap n × N.◌<◌ n edge
@@ -34,7 +30,6 @@ abbrev pub Gap : (gap : ℕ) → World → Type 0
 Gap gap [] = Unit {0}
 Gap gap (b ∷ world) = ((b.y ≡ pos 0) × Beside gap b.x) × Gap gap world
 
--- The same for boxes, by their values
 abbrev pub ground : Span
 ground = cell (pos 0)
 
@@ -67,7 +62,6 @@ whole_nonpos z low size =
     go (pos n) none = nat_mono _ _ omega
     go (negsuc n) h = lin (nat_mono 0 (suc n) omega) (reify atom) unfold follows in tt
 
--- Whether b may stop a on its way by d
 abbrev pub blocks : (a b : Span) → Float → Bool
 blocks a b d =
     ((zero64 <? d) && ((a.hi ≤? b.lo) && ((b.lo ⊖ a.hi) <? d))) || (d <? zero64)
@@ -122,9 +116,6 @@ mod _ (gap : ℕ) where
         (solid b own, near_solid world a rest)
         (near_solid world a rest)
 
--- ---- Up and down
-
-  -- A fall or a rise that the layer does not stop goes on as it was.
   pub free_Y : (near : List Box) (a : Box) (d : Float)
       → Solids gap near
       → stop a.Y ground d ≡ d
@@ -136,11 +127,9 @@ mod _ (gap : ℕ) where
         cond_all (λ e. e ≡ d) (meets a.X b.X && meets a.Z b.Z) _ _ here refl in
       subst (λ e. slide_Y near a e ≡ d) (sym next) (free_Y near a d solids free)
 
-  -- Something whose sides overlap a's
   abbrev pub Under : Box → Type 0
   Under a = (s : Span) × (Left s ⊎ Right gap s) × T (meets a.X s)
 
-  -- Otherwise a block below stops it.
   pub fall_Y : (near : List Box) (a : Box) (d : Float)
       → Solids gap near
       → let e = stop a.Y ground d in
@@ -160,9 +149,6 @@ mod _ (gap : ℕ) where
             (b.X, side, both_left _ (meets a.Z b.Z) (subst T (sym over) tt)))
       go rest false over = rest
 
-  -- ---- Sideways
-
-  -- Above the layer nothing is in the way.
   pub clear_X : (near : List Box) (a : Box) (d : Float)
       → Solids gap near
       → meets a.Y ground ≡ false

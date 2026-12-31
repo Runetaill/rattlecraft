@@ -1,4 +1,3 @@
-"""Writes an AnTT module that replays recorded ticks on the model, from the lines of tools/Trace.java."""
 import sys
 
 name = sys.argv[1]
@@ -17,9 +16,7 @@ for line in sys.stdin:
 
 z = lambda v: f"pos {v}" if v >= 0 else f"negsuc {-v - 1}"
 listed = lambda items: "".join(f"\n    {i} ∷" for i in items) + "\n    []"
-out = [f"""-- Ticks that the mod's own movement model played, replayed here bit for bit. Written by `tools/traces.py`.
-
-from Rattlecraft.Game.SineTable use sines
+out = [f"""from Rattlecraft.Game.SineTable use sines
 from Rattlecraft.Game.Tick use Player
 from Rattlecraft.Game.World use World
 from Rattlecraft.Replay.Compare use Row, agree, block, row, standing

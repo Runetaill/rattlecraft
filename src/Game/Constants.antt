@@ -1,53 +1,42 @@
--- The numbers of Minecraft 1.8.9's player movement, by their bits.
-
 from RattleIeee.Float use Float
-from Rattlecraft.Game.Java use f32, f64, zero64, ◌×ᶠ◌
+from Rattlecraft.Game.Java use f32, f64
 
--- 0.98F, which scales the keys
 abbrev pub key_scale : Float
 key_scale = f32 1065017672
 
--- 0.3F, which scales them again while sneaking
 abbrev pub sneak_scale : Float
 sneak_scale = f32 1050253722
 
--- 1.0E-4F
 abbrev pub least_push : Float
 least_push = f32 953267991
 
--- 0.91F, and 0.91F * 0.6F
 abbrev pub air_drag : Float
 air_drag = f32 1063843267
 
 abbrev pub ground_drag : Float
 ground_drag = f32 1057736361
 
--- 0.16277136F / (d * d * d), where d is `ground_drag`
 abbrev pub ground_grip : Float
 ground_grip = f32 1065353213
 
--- The movement speed of a player who walks, and of one who sprints
 abbrev pub walk_speed : Float
 walk_speed = f32 1036831949
 
 abbrev pub run_speed : Float
 run_speed = f32 1040522937
 
--- 0.02F, and (float) (0.02F + 0.02F * 0.3)
 abbrev pub air_push : Float
 air_push = f32 1017370378
 
 abbrev pub air_run_push : Float
 air_run_push = f32 1020591603
 
--- 0.42F and 0.2F
 abbrev pub jump_speed : Float
 jump_speed = f32 1054280253
 
 abbrev pub jump_push : Float
 jump_push = f32 1045220557
 
--- 0.017453292F, (float) Math.PI, 180.0F, 10430.378F and 16384.0F
 abbrev pub degree : Float
 degree = f32 1016003125
 
@@ -63,26 +52,21 @@ steps_per_radian = f32 1176697219
 abbrev pub quarter_steps : Float
 quarter_steps = f32 1182793728
 
--- 0.005: a slower motion becomes 0
 abbrev pub least_motion : Float
 least_motion = f64 4572414629676717179
 
--- 0.08 and 0.9800000190734863
 abbrev pub gravity : Float
 gravity = f64 4590429028186199163
 
 abbrev pub fall_drag : Float
 fall_drag = f64 4607002274986721280
 
--- 0.6F, how high the player steps
 abbrev pub step_height : Float
 step_height = f32 1058642330
 
--- 0.05, by which a sneaking player pulls back from an edge
 abbrev pub sneak_step : Float
 sneak_step = f64 4587366580439587226
 
--- 0.3F and 1.8F, half the player's width and the height
 abbrev pub half_width : Float
 half_width = f32 1050253722
 

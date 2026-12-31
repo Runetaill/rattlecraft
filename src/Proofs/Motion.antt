@@ -1,5 +1,3 @@
--- How fast a player can be after the keys of one tick.
-
 use Prim.Native.Nat as N
 from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
 from RattleFloats.Ieee use Float, binary64
@@ -62,11 +60,9 @@ minus m n c x y h top X Y =
     sub_within binary64 x y (at c) (at_cap binary64 c top) X Y
       (subst (λ q. q ≤ at c) (at-add m n) (at_mono _ _ h))
 
--- A motion whose sideways parts are within n units
 abbrev pub Sideways : ℕ → Motion → Type 0
 Sideways n m = Within (at n) m.x × Within (at n) m.z
 
--- Whether the keys push by at most t units
 abbrev pub Pushes : ℕ → Player → Bool → Type 0
 Pushes t p sprints = T (every_key (keys_fit t (friction p sprints)))
 
@@ -91,8 +87,6 @@ steered_within p i sprints m V t c fits small sum top (X, Z) =
           plus V t c _ _ sum top Z (steer_z_within t small S A own i.yaw)),
         refl)
       ((looser _ omega X, looser _ omega Z), refl)
-
--- ---- Jumps
 
 abbrev pub Slow : ℕ → Player → Type 0
 Slow V p = Within (at V) p.vx × Within (at V) p.vz
@@ -138,8 +132,6 @@ has_jumped p i sprints V c leaps sum top (X, Z) =
             (plus V boost c _ _ sum top still_z (boost_z_within i.yaw))
             (looser _ omega still_z)),
         refl)
-
--- ---- Sneaking
 
 pull_within : (n : ℕ) (v : Float)
     → N.◌≤◌ 3277 n

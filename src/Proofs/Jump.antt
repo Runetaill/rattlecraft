@@ -1,28 +1,25 @@
--- Every tick over a layer with a gap of 5 blocks takes a phase of a jump to a phase again.
-
 use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Prim.Native.Nat use suc, ℕ, ◌^◌
 from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
-from RattleFloats.Support.Numbers use T, leb
+from RattleFloats.Support.Numbers use leb
 from RattleSep.Proofs.Ieee.Numbers use leb→le
 from RattleFloats.Ieee use Float, neg
-from RattleFloats.Value use IsFinite, val
+from RattleFloats.Value use val
 use Rattlecraft.Game.Constants as C
 from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌
 from Rattlecraft.Game.SineTable use sines
 from Rattlecraft.Game.Tick use
-    Input, Motion, Player, Way, after, aim, drag, jumps, motion, settle, sprint_after, tick, way
-from Rattlecraft.Game.World use Box, Span, World, meets, shift, slide_Y, stop
+    Input, Motion, Player, after, aim, drag, jumps, motion, settle, sprint_after, tick, way
+from Rattlecraft.Game.World use Span, World, meets, shift, slide_Y, stop
 from Rattlecraft.Proofs.Blocks use Gap, ground
 from Rattlecraft.Proofs.Body use ticks
 from Rattlecraft.Proofs.Course use
-    air_units, arc, course, flies, flight, free_stop, ground_units, height_after, in_flight, last_fall, last_height, last_lands,
-    leap_speed, on_course, one, rest, slowed, stand_at
+    air_units, arc, course, free_stop, ground_units, in_flight, last_fall, last_height, last_lands, leap_speed, on_course, one, rest, slowed, stand_at
 from Rattlecraft.Proofs.Falling use fallen_after, fallen_tick
 from Rattlecraft.Proofs.Motion use Sideways
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Phase use
-    Common, Fallen, Flying, Phase, Standing, aim_within, air_motion, further, leap_motion, walk_motion
+    Fallen, Flying, Phase, Standing, aim_within, air_motion, further, leap_motion, walk_motion
 from Rattlecraft.Proofs.Push use air_push, boost, ground_push
 from Rattlecraft.Proofs.Sizes use Within, up_to
 use Rattlecraft.Proofs.Steps
@@ -35,8 +32,6 @@ from reals.Rational.RatLaws use ≤_trans
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
-
--- ---- The last tick of a jump, and a tick on the layer, by computation
 
 last_touch : Touch last_height last_fall (one ⊖ last_height)
 unfolding arc
@@ -117,8 +112,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
   abbrev next : Player
   next = tick sines world p i
 
-  -- ---- In the air
-
   mod _ (landed : Bool) (k : ℕ) (few : N.◌<◌ k 11) (phase : Flying n landed k p) where
     abbrev place : ℕ
     place = (course landed k).0
@@ -175,7 +168,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
             omega only b)
           far
 
-    -- What a fall past the layer leaves
     fall_past : (d : Float)
         → m.y ≡ d
         → Within (nat 4) d
@@ -228,8 +220,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
                   side.1 under)
                 (at_mono _ _ ends.0))))
       ]
-
-  -- ---- On the layer
 
   mod _ (landed : Bool) (phase : Standing n landed p) where
     abbrev start : ℕ
@@ -319,8 +309,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
                       caught)))
             ]
         ]
-
--- ---- Every tick
 
 pub phase_tick : (world : World) (gapped : Gap 5 world) (n : ℕ) (p : Player) (i : Input)
     → N.◌<◌ n ticks

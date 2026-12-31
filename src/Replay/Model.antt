@@ -1,7 +1,4 @@
--- Ticks that the mod's own movement model played, replayed here bit for bit. Written by `tools/traces.py`.
-
 from Rattlecraft.Game.SineTable use sines
-from Rattlecraft.Game.Tick use Player
 from Rattlecraft.Game.World use World
 from Rattlecraft.Replay.Compare use Row, agree, block, row, standing
 from RattleIntegers.Integer use negsuc, pos

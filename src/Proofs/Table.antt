@@ -1,6 +1,3 @@
--- What the proof needs to know of the sine table: no entry is above 1, and two entries about a
--- quarter turn apart never add up to much more than the square root of 2.
-
 from Prim.Native.Nat use max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from RattleFloats.Ieee use Float, down, fin, inf, nan, up
 from RattleFloats.Support.Numbers use T, leb
@@ -12,7 +9,6 @@ from std.Bool use Bool, false, true, ◌&&◌
 from std.Path use subst, sym, ◌≡◌
 from std.Logic use inl, inr, ◌⊎◌
 
--- Tests f at every number below 2 ^ k.
 abbrev pub all_bits : ℕ → (ℕ → Bool) → Bool
 all_bits zero f = f 0
 all_bits (suc k) f = all_bits k λ i. f (2 * i) && f (2 * i + 1)
@@ -54,11 +50,9 @@ peak_from b (suc n) = max (size_up (sines (16 * b + n))) (peak_from b n)
 peak : ℕ → ℕ
 peak b = peak_from b 16
 
--- How large the entry at i may be, in units
 abbrev pub entry : ℕ → ℕ
 entry i = size_up (sines i)
 
--- The largest sum of two entries whose places are about a quarter turn apart
 abbrev pub widest : ℕ
 widest = 93106
 
@@ -74,7 +68,6 @@ in_block i = leb (entry i) (peak (i / 16))
 narrow : ℕ → ℕ → Bool
 narrow b e = leb (peak b + peak ((b + 1019 + min e 10) % 4096)) widest
 
--- These four go through the whole table.
 bounds : T (all_bits 16 is_bound)
 unfolding sines rows is_bound
 bounds = tt
@@ -111,7 +104,6 @@ peaks b e b_low e_low =
       (leb→le _ _
         (all_hold 4 (narrow b) (all_hold 12 (λ b. all_bits 4 (narrow b)) pairs b b_low) e omega))
 
--- The entries at both ends of the table
 pub first_small : entry 0 ≤ 7
 unfolding sines rows
 first_small = leb→le _ _ tt

@@ -1,5 +1,3 @@
--- What the game's comparisons with 0 and 1 say about a float's value.
-
 from RattleFloats.Ieee use Float
 from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, val-zero
 from RattleFloats.Support.Numbers use T
@@ -44,6 +42,5 @@ mod _ (x : Float) (finite : IsFinite x) where
       absurd (h ((lt_iff zero64 x tt finite).1 (subst (λ z. z < val x) (sym zero_is) above)))
   ]
 
-  -- What is above 0 is no longer at most 0, for the game too.
   pub not_low : 𝟘 < val x → (x ≤? zero64) ≡ false
   not_low h = is_false _ λ low. h (subst (λ z. val x ≤ z) zero_is ((le_iff x zero64 finite tt).0 low))

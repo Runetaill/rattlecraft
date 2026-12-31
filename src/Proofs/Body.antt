@@ -1,27 +1,22 @@
--- Where a player's box can be after n ticks. The game moves both ends of the box and rounds each on
--- its own, so the box can grow by a little in every tick.
-
 use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ, ◌^◌
-from RattleFloats.Ieee use Float, binary64, low, prec
+from RattleFloats.Ieee use Float, binary64, low
 from RattleFloats.Proofs.FloatOps use InRange, add_val
 from RattleFloats.Proofs.Fractions use //_same
 from RattleFloats.Proofs.Held use Held, Held-neg, Held-of_Multiple
-from RattleFloats.Proofs.Rounding use fl-neg, fl_error, fl_mono
+from RattleFloats.Proofs.Rounding use fl_error, fl_mono
 from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
 from RattleFloats.Support.Numbers use pow_pos
-from RattleFloats.Value use IsFinite, fl, largest, step, underflow_error, unit_error, val
+from RattleFloats.Value use IsFinite, fl, largest, step, val
 from RattleSep.Proofs.Ieee.Numbers use leb→le
 from Rattlecraft.Game.Java use ◌⊕◌
 from Rattlecraft.Game.World use Span, shift
 from Rattlecraft.Proofs.Sizes use Within, up_to
-from Rattlecraft.Proofs.Units use at, at_held, at_mono
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
-from reals.Rational.RatLaws use //_nonneg, nat-add, nat-mul, nat_mono, ℚ_algebra
-from reals.Solver.Order use abs-≤, abs_of_nonneg, neg-≤-abs, ≤-abs
-from std.Path use subst, subst₂, sym, ◌≡◌
-
--- ---- Whole numbers are held, and big ones are in range.
+from Rattlecraft.Proofs.Units use at, at_mono
+from reals.Rational.Rat use nat, neg, ℚ, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.RatLaws use //_nonneg, nat-add, nat_mono, ℚ_algebra
+from reals.Solver.Order use abs-≤, abs_of_nonneg
+from std.Path use subst₂, sym, ◌≡◌
 
 one_step : step binary64 (low binary64) ≡ 𝟙
 one_step = //_same _ _ _ _ (pow_pos (low binary64)) omega omega
@@ -40,8 +35,6 @@ pub sum_in_range : (q : ℚ) → q ≤ nat (2 ^ 60) → neg q ≤ nat (2 ^ 60) �
 sum_in_range q over under =
     (lin (under & huge) (reify atom) unfold follows in tt,
       lin (over & huge) (reify atom) unfold follows in tt)
-
--- ---- Sums that keep a bound
 
 mod _ (x y : Float) (X : IsFinite x) (Y : IsFinite y) (over : val x + val y ≤ nat (2 ^ 60))
     (under : neg (val x + val y) ≤ nat (2 ^ 60)) where
@@ -71,9 +64,6 @@ sum_mono x y d X Y D over under h =
     subst₂ ◌≤◌ (sym x_value.1) (sym y_value.1)
       (fl_mono binary64 _ _ (lin h (reify atom) unfold follows in tt))
 
--- ---- Up and down
-
--- A span that is no further than k from 0
 abbrev pub Tall : ℕ → Span → Type 0
 Tall k s =
     IsFinite s.lo × IsFinite s.hi × (val s.lo ≤ val s.hi) × (val s.hi ≤ nat k) × (neg (val s.lo) ≤ nat k)
@@ -106,25 +96,20 @@ tall_shift k s d room (D, size) (lo, hi, order, top, bottom) =
         (lin (top & up & more) (reify atom) unfold follows in tt),
       lin least (reify atom) unfold follows in tt)
 
--- ---- Sideways
-
 abbrev pub ticks : ℕ
 ticks = 2 ^ 22
 
--- How much wider a box can get in one tick
 abbrev pub drift : ℚ
 drift = 1 // (2 ^ 27)
 
 abbrev pub width : ℕ → ℚ
 width n = at 39328 + nat n * drift
 
--- After n ticks the low end is at most P units on.
 abbrev pub Reach : ℕ → ℕ → Span → Type 0
 Reach n P s =
     IsFinite s.lo × IsFinite s.hi × (val s.lo ≤ val s.hi) × (val s.hi ≤ val s.lo + width n)
       × (neg (val s.lo) ≤ nat (N.◌+◌ (2 ^ 23) n)) × (val s.lo ≤ at P)
 
--- What rounding changes in a sum of at most 2 ^ 24
 slips : (q : ℚ)
     → q ≤ nat (2 ^ 24)
     → neg q ≤ nat (2 ^ 24)

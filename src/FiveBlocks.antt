@@ -1,7 +1,5 @@
--- No keys and no yaws get a player of Minecraft 1.8.9 over a flat gap of 5 blocks, with any run-up.
-
 use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Prim.Native.Nat use suc, ℕ, ◌^◌
 from RattleFloats.Ieee use Float
 from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
 from RattleFloats.Support.Numbers use T
@@ -16,7 +14,7 @@ from Rattlecraft.Proofs.Body use ticks
 from Rattlecraft.Proofs.Course use one, rest, stand_at
 from Rattlecraft.Proofs.Jump use phase_tick, stand_most
 from Rattlecraft.Proofs.Motion use looser
-from Rattlecraft.Proofs.Phase use Phase, Standing
+from Rattlecraft.Proofs.Phase use Phase
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Sizes use Within
 from Rattlecraft.Proofs.Steps use short
@@ -28,8 +26,6 @@ from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
 
--- A player who stands still on the near side: the top of the blocks is at height 1, the near side
--- ends at x = 0 and the far side starts at x = 5.
 pub record Rested (p : Player) : Type 0 where
   pub stands : p.on_ground ≡ true
   pub on_top : p.box.Y.lo ≡ one
@@ -40,15 +36,12 @@ pub record Rested (p : Player) : Type 0 where
   pub west : IsFinite p.box.X.lo
   pub east : IsFinite p.box.X.hi
   pub head : IsFinite p.box.Y.hi
-  -- no wider than 0.6 blocks and a bit, and no higher than 3 blocks
   pub ordered : val p.box.X.lo ≤ val p.box.X.hi
   pub narrow : val p.box.X.hi ≤ val p.box.X.lo + at 39328
   pub upright : (val p.box.Y.lo ≤ val p.box.Y.hi) × (val p.box.Y.hi ≤ nat 4)
-  -- over the near side, and at most 8388608 blocks away from the gap
   pub near : val p.box.X.lo ≤ 𝟘
   pub close : neg (val p.box.X.lo) ≤ nat (2 ^ 23)
 
--- Whether a player stands on something and reaches the far side
 abbrev pub Crossed : (gap : ℕ) → Player → Type 0
 Crossed gap p = (p.on_ground ≡ true) × (nat gap ≤ val p.box.X.hi)
 
@@ -93,7 +86,6 @@ stays k p few (inr (inl (landed, standing))) (stood, far) =
     before_far : nat 2 < nat 5
     before_far = lin (nat_mono 0 1 omega) (reify atom) unfold follows in tt
 
--- The theorem. 2 ^ 22 ticks are 58 hours of play.
 pub five_blocks : (world : World)
     → Gap 5 world
     → (p : Player)

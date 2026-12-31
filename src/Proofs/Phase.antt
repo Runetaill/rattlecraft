@@ -1,20 +1,17 @@
--- What holds of a player before every tick, by the phase of the jump they are in, and what a tick
--- does to it whatever the phase.
-
 use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from Prim.Native.Nat use ℕ, ◌^◌
 from RattleFloats.Ieee use Float, binary64
 from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌
 from RattleFloats.Support.Numbers use T
-from RattleFloats.Value use IsFinite, val
+from RattleFloats.Value use val
 use Rattlecraft.Game.Constants as C
-from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌×ᶠ◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
+from Rattlecraft.Game.Java use differ, zero64, ◌×ᶠ◌, ◌⊕◌, ◌⊗◌
 from Rattlecraft.Game.SineTable use sines
 from Rattlecraft.Game.Tick use
-    Input, Motion, Player, Sprint, Way, after, aim, drag, friction, jumps, kept, motion, settle
+    Input, Motion, Player, Sprint, after, aim, drag, jumps, kept, motion, settle
 from Rattlecraft.Game.World use Span, World, shift
 from Rattlecraft.Proofs.Body use Reach, Tall, reach_shift, sum_under, tall_shift, ticks
-from Rattlecraft.Proofs.Course use arc, course, fallen_speed, height_after, one, rest, slowed, stand_at
+from Rattlecraft.Proofs.Course use arc, course, one, rest, slowed, stand_at
 from Rattlecraft.Proofs.Motion use
     Pushes, Sideways, Slow, cond_all, has_jumped, looser, not_jumped, stay_within, steered_within
 from Rattlecraft.Proofs.Push use
@@ -22,22 +19,18 @@ from Rattlecraft.Proofs.Push use
 from Rattlecraft.Proofs.Sizes use Within, mul_within, up_to
 from Rattlecraft.Proofs.Units use at, at-add, at_cap, at_held, at_low, at_mono, known, nat_of_at
 from Rattlecraft.Proofs.Ways use way_to
-from reals.Rational.Rat use nat, 𝟘, 𝟙, ◌*◌, ◌≤◌
+from reals.Rational.Rat use nat, 𝟘, ◌*◌, ◌≤◌
 from reals.Rational.RatLaws use nat-mul, nat_mono, ≤_trans
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ap, ap₂, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
-
--- ---- The phases
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
 
 abbrev pub Pushing : Player → Type 0
 Pushing p = (p.push ≡ C.air_push) ⊎ (p.push ≡ C.air_run_push)
 
--- More than the height that n ticks can reach
 abbrev pub tallest : ℕ → ℕ
 tallest n = N.◌+◌ 4 (N.◌*◌ 8 n)
 
--- After n ticks, with a bound on the place and one on the speed
 abbrev pub Common : ℕ → ℕ × ℕ → Player → Type 0
 Common n (far, speed) p =
     Pushing p × Slow speed p × Reach n far p.box.X × Tall (tallest n) p.box.Y
@@ -51,7 +44,6 @@ abbrev pub Standing : ℕ → Bool → Player → Type 0
 Standing n landed p =
     (p.on_ground ≡ true) × (p.box.Y.lo ≡ one) × (p.vy ≡ rest) × Common n (stand_at landed) p
 
--- Below the top of the layer
 abbrev pub Fallen : ℕ → Player → Type 0
 Fallen n p =
     (p.on_ground ≡ false) × Tall (tallest n) p.box.Y × (val p.box.Y.lo ≤ at 65000)
@@ -61,8 +53,6 @@ abbrev pub Phase : ℕ → Player → Type 0
 Phase n p =
     Fallen n p ⊎ (((landed : Bool) × Standing n landed p)
       ⊎ ((landed : Bool) × (k : ℕ) × N.◌<◌ k 11 × Flying n landed k p))
-
--- ---- The motion that the keys lead to
 
 pub no_jump : (p : Player) (i : Input) → p.on_ground ≡ false → jumps p i ≡ false
 no_jump p i airborne = go i.jump p.on_ground _ airborne
@@ -137,8 +127,6 @@ aim_within world p i m M low top (X, Z) =
       (stay_within world p.box m.x m.z M low top X Z)
       (X, Z)
 
--- ---- What a tick leaves
-
 slowed_enough : (M D c : ℕ) → N.◌≤◌ (slowed M D) c → at M * at D ≤ at c
 slowed_enough M D c low =
     let whole : N.◌≤◌ (N.◌*◌ M D) (N.◌*◌ c 65536) =
@@ -162,7 +150,6 @@ slows M D c wanted got v d low top V D_size =
       cond_all (Within (at M)) (differ wanted got) zero64 v (looser zero64 omega (known zero64 0 tt)) V in
     mul_within binary64 _ _ (at c) (at_cap binary64 c top) own D_size (slowed_enough M D c low)
 
--- A move of a box that starts at most P units on ends at most P + M on.
 pub further : (n P M : ℕ) (s : Span) (x : Float)
     → N.◌<◌ n ticks
     → N.◌≤◌ (N.◌+◌ P M) (2 ^ 24)

@@ -1,30 +1,24 @@
--- A gap of 4 blocks can be crossed: 17 ticks of sprinting ahead with one jump, played by the checker.
--- `FiveBlocks` says of a gap of 5 blocks that nothing like this exists.
-
 use Prim.Native.Nat as N
-from Prim.Native.Nat use ℕ, ◌^◌
-from RattleFloats.Ieee use Float
+from Prim.Native.Nat use ◌^◌
 from RattleFloats.Proofs.FloatOps use le_iff
-from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
-from RattleFloats.Support.Numbers use T
-from RattleFloats.Value use IsFinite, val
+from RattleFloats.Solve.Rat use atom, follows, lin
+from RattleFloats.Value use val
 from RattleIntegers.Integer use negsuc, pos
 from RattleSep.Proofs.Ieee.Numbers use leb→le
 from Rattlecraft.FiveBlocks use Crossed, Rested, count
-from Rattlecraft.Game.Java use f32, f64, of_ℤ, ◌≤?◌
+from Rattlecraft.Game.Java use f32, of_ℤ
 from Rattlecraft.Game.SineTable use sines
 from Rattlecraft.Game.Tick use Input, Player, play
 from Rattlecraft.Game.World use World
 from Rattlecraft.Proofs.Blocks use Gap
 from Rattlecraft.Replay.Compare use block, standing
-from reals.Rational.Rat use nat, 𝟘, ◌≤◌
+from reals.Rational.Rat use nat, ◌≤◌
 from reals.Rational.RatLaws use //_nonneg
 from std.Bool use Bool, false, true
 from std.List use List, [], ◌∷◌
 from std.Logic use inl
 from std.Path use refl, subst, ◌≡◌
 
--- Six blocks in a row, the gap, and two more
 floor : World
 floor =
     block (negsuc 5) (pos 0) (pos 0) ∷
@@ -37,12 +31,10 @@ floor =
     block (pos 5) (pos 0) (pos 0) ∷
     []
 
--- The middle of the player is at x = -0.625, y = 1, z = 0.5.
 start : Player
 start = standing 13829878915818061824 4607182418800017408 4596373779264831488 13822898336073515008
   4613487458170961920 4605380979056443392
 
--- Sprinting to yaw -90, which is towards larger x
 ahead : (jump : Bool) → Input
 ahead jump = record {
   forward = true;

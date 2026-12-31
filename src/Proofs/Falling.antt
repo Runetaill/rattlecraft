@@ -1,5 +1,3 @@
--- A player who is below the top of the layer never stands again.
-
 use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ, ◌^◌
 from RattleFloats.Ieee use Float, binary64
@@ -9,7 +7,7 @@ from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌, ◌✕◌
 from RattleFloats.Support.Numbers use T
 from RattleFloats.Value use IsFinite, val
 use Rattlecraft.Game.Constants as C
-from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌
 from Rattlecraft.Game.SineTable use sines
 from Rattlecraft.Game.Tick use
     Input, Motion, Player, Sprint, Way, after, aim, jumped, jumps, motion, pressed, pushes, settle, sprint_after, tick, way
@@ -20,20 +18,19 @@ from Rattlecraft.Proofs.Course use fallen_speed
 from Rattlecraft.Proofs.Motion use cond_all, cond_by
 from Rattlecraft.Proofs.Phase use Fallen, height_step, no_jump, tallest
 use Rattlecraft.Proofs.Signs
-from Rattlecraft.Proofs.Sizes use Within, in_range, mul_within, sub_within, up_to
+from Rattlecraft.Proofs.Sizes use Within, mul_within, sub_within, up_to
 from Rattlecraft.Proofs.Table use both_left, both_right
 from Rattlecraft.Proofs.Units use at, at_cap, at_held, known
-from Rattlecraft.Proofs.Ways use close, plain_way, same_self, solids
-from reals.Rational.Rat use nat, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattlecraft.Proofs.Ways use plain_way, same_self, solids
+from reals.Rational.Rat use nat, 𝟘, ◌<◌, ◌≤◌
 from reals.Rational.RatLaws use //_nonneg, nat_mono
-from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, ◌&&◌
 from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
 
 nothing : Within (nat 4) zero64
 nothing =
     let (finite, h) = known zero64 0 tt in (finite, lin h (reify atom) unfold follows in tt)
 
--- The next fall is no slower than 4 either, and still a fall.
 falls_on : (v : Float) → Within (nat 4) v → val v ≤ 𝟘 → Within (nat 4) (fallen_speed v) × (val (fallen_speed v) ≤ 𝟘)
 falls_on v V down =
     let slower = v ⊖ C.gravity in
@@ -66,7 +63,6 @@ falls_on v V down =
           (fl_mono binary64 _ (at 0) (lin turned (reify atom) unfold follows in tt)))
         (reify atom) unfold follows in tt in
     ((F.0, lin F.1 (reify atom) unfold follows in tt), sign)
-
 
 mod _ (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player) (i : Input) (s : Sprint) (m : Motion) (x z : Float)
     (tall : Tall (tallest n) p.box.Y) (size : Within (nat 4) m.y) (down : val m.y ≤ 𝟘) where
@@ -103,8 +99,6 @@ mod _ (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player) (i : Input) (s : Sprint)
         (lin (first & down) (reify atom) unfold follows in tt)
         (lin (once.4 & under & farther) (reify atom) unfold follows in tt) (at 65000) held
         (lin (first & down) (reify atom) unfold follows in tt)
-
--- ---- The tick
 
 steady : (p : Player) (i : Input) (sprints : Bool)
     → p.on_ground ≡ false

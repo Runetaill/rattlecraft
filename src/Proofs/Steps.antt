@@ -1,8 +1,6 @@
--- One tick over a layer with a gap of 5 blocks takes every phase of a jump to a phase again.
-
 use Prim.Native.Nat as N
-from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
-from RattleFloats.Ieee use Float, binary64, neg
+from Prim.Native.Nat use ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
 from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, sub_val
 from RattleFloats.Proofs.Rounding use fl_mono
 from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
@@ -10,17 +8,14 @@ from RattleFloats.Support.Numbers use T
 from RattleFloats.Value use IsFinite, val
 use Rattlecraft.Game.Constants as C
 from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌≤?◌, ◌⊕◌, ◌⊖◌, ◌⊗◌
-from Rattlecraft.Game.SineTable use sines
-from Rattlecraft.Game.Tick use Input, Motion, Player, Sprint, Way, after, aim, drag, jumps, motion, settle, sprint_after, tick, way
+from Rattlecraft.Game.Tick use Input, Motion, Player, Sprint, Way, after, drag, way
 from Rattlecraft.Game.World use Span, World, meets, shift, slide_Y, stop
-from Rattlecraft.Proofs.Blocks use Gap, Left, Right, Under, blocks, fall_Y, free_Y, ground
-from Rattlecraft.Proofs.Body use Reach, Tall, reach_shift, sum_in_range, sum_under, ticks, width
+from Rattlecraft.Proofs.Blocks use Gap, Left, Right, Under, fall_Y, free_Y, ground
+from Rattlecraft.Proofs.Body use Reach, reach_shift, sum_in_range, sum_under, ticks, width
 from Rattlecraft.Proofs.Course use
-    arc, course, fallen_speed, flies, flight, frees, slowed, free_stop, height_after, in_flight, last_fall, last_height, last_lands, last_stop, on_course, one, rest, stand_at
-from Rattlecraft.Proofs.Motion use Sideways, cond_all, looser
-from Rattlecraft.Proofs.Phase use
-    Common, Fallen, Flying, Phase, Pushing, Standing, aim_within, air_motion, carry, further, height_step, leap_motion, walk_motion
-from Rattlecraft.Proofs.Push use air_push, boost, ground_push
+    fallen_speed, flight, frees, slowed, free_stop, height_after, one, rest, stand_at
+from Rattlecraft.Proofs.Motion use Sideways, looser
+from Rattlecraft.Proofs.Phase use Common, Standing, carry, further
 use Rattlecraft.Proofs.Signs
 from Rattlecraft.Proofs.Sizes use Within, up_to
 from Rattlecraft.Proofs.Table use both_left, both_right
@@ -31,8 +26,6 @@ from reals.Rational.RatLaws use nat_mono, ≤_trans
 from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, subst, subst₂, sym, ◌∙◌, ◌≡◌
-
--- ---- A box that is not far on does not reach the blocks behind the gap.
 
 pub short : (n : ℕ) → N.◌≤◌ n ticks → width n ≤ at 41376
 short n few = lin (nat_mono _ _ few) (reify atom) unfold follows in tt
@@ -54,8 +47,6 @@ mod _ (n P : ℕ) (few : N.◌≤◌ n ticks) (near : N.◌≤◌ P 286200) (b :
       let under = (lt_iff b.lo s.hi reach.0 hi).0 (both_left _ (s.lo <? b.hi) over) in
       lin (under & low) (reify atom) unfold follows in tt
 
--- ---- What one move leads to
-
 pub four : (x : Float) → Within (at 262144) x → Within (nat 4) x
 four x (finite, h) = (finite, lin h (reify atom) unfold follows in tt)
 
@@ -74,7 +65,6 @@ one_of : (a b : Bool) → T (a || b) → T a ⊎ T b
 one_of true b h = inl tt
 one_of false b h = inr h
 
--- A fall by d from height y ends on the layer, after e.
 abbrev pub Touch : (y d e : Float) → Type 0
 Touch y d e =
     (hi : Float) → let s : Span = record { lo = y; hi = hi; } in
@@ -84,7 +74,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
     (s : Sprint) (m : Motion) (x z : Float) (P V M D : ℕ) (near : N.◌≤◌ P 286200) (small : N.◌≤◌ M 65536)
     (common : Common n (P, V) p) (side : Sideways M m) (X : Within (at M) x) (Z : Within (at M) z)
     (dragged : Within (at D) (drag p)) (y d : Float) (lo_is : p.box.Y.lo ≡ y) (y_is : m.y ≡ d) where
-  -- Up or down through the air
   pub glide : (Q c : ℕ)
       → T (flight y d)
       → N.◌≤◌ (slowed M D) c
@@ -135,7 +124,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
             (four _ (subst (Within (at 262144)) (sym y_is) (looser d omega size)))
             far common)
 
-  -- Onto the layer, or back onto it by a step
   pub grounded : (landed : Bool) (up e : Float)
       → (y ⊕ up) ⊕ e ≡ one
       → (differ d e && (d <? zero64)) ≡ true
@@ -152,7 +140,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
             (sym (Signs.is_true _ (both_left (differ d e) _ (subst T (sym hits) tt)))) refl),
         carry n P V M D _ _ p i s m x z up e soon (omega only near) small low (stand_top landed) dragged side X Up E far common)
 
-  -- Down to the layer: past it, or onto it with something below
   pub settles : (e : Float)
       → Touch y d e
       → (slide_Y (close 5 world gapped p x m.y z) p.box m.y ≡ m.y)
@@ -174,7 +161,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
           inr (clear_way 5 world gapped p x m.y z e X.0 Z.0 (lands ∙ first) over, under)
       ]
 
-  -- What starts no further than 0 gets no further than its motion.
   from_zero : val p.box.X.lo ≤ 𝟘 → val (p.box.X.lo ⊕ x) ≤ at M
   from_zero low =
       let (lo, hi, order, wide, back, on) = common.2 in
@@ -186,7 +172,6 @@ mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks
   from_edge (s, side_of, over) =
       from_zero (is_left n P (omega only soon) near p.box.X common.2 s side_of over)
 
-  -- Who steps up beside a block is still on the near side.
   pub from_step : (Q : ℕ)
       → N.◌≤◌ P Q
       → N.◌≤◌ M Q

@@ -1,6 +1,3 @@
--- Bounds in units of 1 / 65536 block. Both float formats hold them exactly, so rounding never
--- carries a number past one.
-
 use Prim.Native.Nat as N
 use native.Nat as NatL
 from Prim.Native.Nat use ℕ, ◌^◌
@@ -32,7 +29,6 @@ at-add m n = add-// m n 65536
 pub at_nonneg : (n : ℕ) → 𝟘 ≤ at n
 at_nonneg n = //_nonneg n 65536
 
--- The step of a format that is one unit
 unit : Format → ℕ
 unit f = N.◌-◌ (low f) 16
 
@@ -58,7 +54,6 @@ at_held f n h =
     Held-of_Multiple f (unit f) (at n)
       (n, 0, lin (units n & multiple (nat n) (one_unit f)) (reify atom) unfold follows in tt)
       (rw (abs_of_nonneg ℚ_algebra _ (at_nonneg n), one_unit f, ← units (2 ^ prec f)) room)
-
 
 pub at_cap : (f : Format) (n : ℕ) → N.◌≤◌ n (2 ^ 24) → Cap f (at n)
 at_cap f n h = (at_held f n h, ≤_trans _ _ _ (at_mono _ _ h) (top f))
@@ -94,6 +89,5 @@ nat_of_at n =
 pub at_low : (n : ℕ) → N.◌≤◌ n 65536 → at n ≤ 𝟙
 at_low n h = subst (λ q. at n ≤ q) at_one (at_mono _ _ h)
 
--- A value is within its own size.
 pub itself : (x : ℚ) → x ≤ x
 itself = ≤_refl ℚ_algebra

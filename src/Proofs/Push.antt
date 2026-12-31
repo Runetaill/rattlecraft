@@ -1,10 +1,7 @@
--- The most that the keys and a sprint jump add to a motion, whatever the keys and the yaw.
-
 use Prim.Native.Nat as N
 from Prim.Native.Nat use ℕ, ◌^◌
-from RattleFloats.Ieee use Float, add, binary32, mul, sub
+from RattleFloats.Ieee use Float, binary32
 from RattleFloats.Proofs.FloatOps use mul_val
-from RattleFloats.Proofs.Fractions use //_le_iff
 from RattleFloats.Proofs.Rounding use fl_error
 from RattleFloats.Solve.Rat use atom, follows, lin, multiple, ◌&◌, ◌✕◌
 from RattleFloats.Support.Numbers use T, leb
@@ -19,14 +16,13 @@ from Rattlecraft.Proofs.Table use
     both_left, both_right, entry, entry_most, entry_within, size_up, widest
 from Rattlecraft.Proofs.Turn use index_low, quarter_turn
 from Rattlecraft.Proofs.Units use at_low, itself, nat_of_at, at, at_one, at_cap, at_mono, at_nonneg, at-add, fits_in, known
-from reals.Rational.Rat use abs, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌//◌, ◌≤◌
+from reals.Rational.Rat use abs, nat, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌//◌, ◌≤◌
 from reals.Rational.RatLaws use //_nonneg, nat-add, nat-mul, nat_mono, ≤_trans, ℚ_algebra
-from reals.Solver.Order use abs-add, abs-mul, abs-≤, abs_nonneg, mul_mono₂, neg-≤-abs, ≤-abs
+from reals.Solver.Order use abs-mul, abs-≤, abs_nonneg, mul_mono₂, neg-≤-abs, ≤-abs
 from std.Bool use Bool, false, true, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Path use refl, subst, sym, ◌≡◌
+from std.Path use refl, subst, ◌≡◌
 
--- What rounding a product of at most 1 may add
 abbrev slip : ℚ
 slip = 1 // (2 ^ 23)
 
@@ -59,7 +55,6 @@ product x y {a} {b} X Y a_low b_low =
       (lin (value & off.1 & scaled & tiny & size & neg-≤-abs ℚ_algebra q) (reify atom)
         unfold follows in tt))
 
--- Whether keys of at most x and y units push by at most t units
 abbrev pub Room : (x y t : ℕ) → Type 0
 Room x y t =
     N.◌≤◌ (N.◌+◌ (N.◌+◌ (N.◌*◌ x 65536) (N.◌*◌ y 27570)) 1024) (N.◌*◌ t 65536)
@@ -75,7 +70,6 @@ mod _ (S A c s : Float) (x y t C D : ℕ)
     (room : Room x y t)
     (other_room : Room y x t)
     (small : N.◌≤◌ t 65536) where
-
   mixed : at x * at C + at y * at D + 1 // (2 ^ 22) ≤ at t
   mixed =
       let wide : at C + at D ≤ at widest =
@@ -119,9 +113,6 @@ mod _ (S A c s : Float) (x y t C D : ℕ)
   pub more : Within (at t) (S ×ᶠ c +ᶠ (A ×ᶠ s))
   more = add_within binary32 _ _ (at t) cap (left.0, itself _) (right.0, itself _) total
 
--- ---- The keys
-
--- Whether what two keys give stays within t units, for every yaw
 abbrev pub roomy : (S A : Float) → ℕ
 roomy S A = N.◌+◌ (N.◌+◌ (N.◌*◌ (size_up S) 65536) (N.◌*◌ (size_up A) 27570)) 1024
 
@@ -185,7 +176,6 @@ mod _ (t : ℕ) (small : N.◌≤◌ t 65536) (S A : Float) (fits : T (room_for 
         (entry_within j j_low) (entry_within i i_low) (entry_most j j_low) (entry_most i i_low) turned
         room_A room_S small
 
--- Each way to hold the keys that move the player
 abbrev pub both : (Bool → Bool) → Bool
 both f = f true && f false
 
@@ -231,7 +221,6 @@ in_air = tt
 pub in_air_running : T (every_key (keys_fit air_push C.air_run_push))
 in_air_running = tt
 
--- The most that a sprint jump adds
 abbrev pub boost : ℕ
 boost = 13108
 

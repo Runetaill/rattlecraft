@@ -1,23 +1,18 @@
--- Upper bounds that survive rounding: no operation passes a bound that its format holds exactly.
-
-from RattleFloats.Ieee use Float, Format, binary32, binary64
+from RattleFloats.Ieee use Float, Format
 use RattleFloats.Ieee as F
-from RattleFloats.Proofs.FloatOps use InRange, add_val, div_val, mul_val, neg_val, sub_val
+from RattleFloats.Proofs.FloatOps use InRange, add_val, mul_val, neg_val, sub_val
 from RattleFloats.Proofs.Held use Held, fl_stays
 from RattleFloats.Proofs.Rounding use fl_mono
 from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
 from RattleFloats.Value use IsFinite, fl, largest, val
-from reals.Rational.Rat use abs, neg, ℚ, 𝟘, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
+from reals.Rational.Rat use abs, neg, ℚ, ◌*◌, ◌+◌, ◌-◌, ◌≤◌
 from reals.Rational.RatLaws use ℚ_algebra
-from reals.Solver.Order use
-    abs-add, abs-mul, abs-neg, abs-≤, abs_nonneg, mul_mono₂, neg-≤-abs, ≤-abs
-from std.Path use ap, subst, subst₂, sym, ◌∙◌, ◌≡◌
+from reals.Solver.Order use abs-add, abs-mul, abs-neg, abs_nonneg, mul_mono₂, neg-≤-abs, ≤-abs
+from std.Path use subst, subst₂, sym, ◌≡◌
 
--- x is finite, and at most c in size.
 abbrev pub Within : ℚ → Float → Type 0
 Within c x = IsFinite x × (abs (val x) ≤ c)
 
--- A bound that a format holds.
 abbrev pub Cap : Format → ℚ → Type 0
 Cap f c = Held f c × (c ≤ largest f)
 
@@ -71,7 +66,6 @@ neg_within {c} x (finite, h) =
     (still, subst (λ z. abs z ≤ c) (sym value)
       (lin (abs-neg ℚ_algebra (val x) & h) (reify atom) unfold follows in tt))
 
--- A sum on one side: x + y stays at most c.
 pub add_below : (f : Format) (x y : Float) (b c : ℚ)
     → Cap f b
     → Cap f c
