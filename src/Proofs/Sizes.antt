@@ -32,23 +32,30 @@ in_range f x c (_, top) h =
     (lin (under & top) (reify atom) unfold follows in tt,
       lin (over & top) (reify atom) unfold follows in tt)
 
-mod _ (f : Format) (x y : Float) {a b : ℚ} (c : ℚ) (cap : Cap f c) where
+mod _ (f : Format) (x y : Float) (c : ℚ) (cap : Cap f c) where
   rounded_within : (r : Float) (q : ℚ) → IsFinite r × (val r ≡ fl f q) → abs q ≤ c → Within c r
   rounded_within r q (finite, value) h =
       (finite, subst (λ z. abs z ≤ c) (sym value) (fl_stays f c q cap.0 h))
 
+  pub add_into : IsFinite x → IsFinite y → abs (val x + val y) ≤ c → Within c (F.add f x y)
+  add_into X Y size = rounded_within _ _ (add_val f x y X Y (in_range f _ c cap size)) size
+
+  pub sub_into : IsFinite x → IsFinite y → abs (val x - val y) ≤ c → Within c (F.sub f x y)
+  sub_into X Y size = rounded_within _ _ (sub_val f x y X Y (in_range f _ c cap size)) size
+
+mod _ (f : Format) (x y : Float) {a b : ℚ} (c : ℚ) (cap : Cap f c) where
   pub add_within : Within a x → Within b y → a + b ≤ c → Within c (F.add f x y)
   add_within X Y h =
       let size : abs (val x + val y) ≤ c =
         lin (abs-add ℚ_algebra (val x) (val y) & X.1 & Y.1 & h) (reify atom) unfold follows in tt in
-      rounded_within _ _ (add_val f x y X.0 Y.0 (in_range f _ c cap size)) size
+      rounded_within f x y c cap _ _ (add_val f x y X.0 Y.0 (in_range f _ c cap size)) size
 
   pub sub_within : Within a x → Within b y → a + b ≤ c → Within c (F.sub f x y)
   sub_within X Y h =
       let size : abs (val x - val y) ≤ c =
         lin (abs-add ℚ_algebra (val x) (neg (val y)) & abs-neg ℚ_algebra (val y) & X.1 & Y.1 & h)
           (reify atom) unfold follows in tt in
-      rounded_within _ _ (sub_val f x y X.0 Y.0 (in_range f _ c cap size)) size
+      rounded_within f x y c cap _ _ (sub_val f x y X.0 Y.0 (in_range f _ c cap size)) size
 
   pub mul_within : Within a x → Within b y → a * b ≤ c → Within c (F.mul f x y)
   mul_within X Y h =
@@ -56,7 +63,7 @@ mod _ (f : Format) (x y : Float) {a b : ℚ} (c : ℚ) (cap : Cap f c) where
         mul_mono₂ ℚ_algebra _ _ _ _ (abs_nonneg ℚ_algebra _) (abs_nonneg ℚ_algebra _) X.1 Y.1 in
       let size : abs (val x * val y) ≤ c =
         lin (abs-mul ℚ_algebra (val x) (val y) & product & h) (reify atom) unfold follows in tt in
-      rounded_within _ _ (mul_val f x y X.0 Y.0 (in_range f _ c cap size)) size
+      rounded_within f x y c cap _ _ (mul_val f x y X.0 Y.0 (in_range f _ c cap size)) size
 
 pub neg_within : {c : ℚ} (x : Float) → Within c x → Within c (F.neg x)
 neg_within {c} x (finite, h) =

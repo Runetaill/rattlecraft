@@ -1,0 +1,197 @@
+-- How fast a player can be after the keys of one tick.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from RattleFloats.Ieee use Float, binary64
+from RattleFloats.Solve.Rat use atom, follows, lin, ◌&◌
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use zero64, ◌<?◌, ◌⊕◌, ◌⊖◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use
+    Input, Motion, Player, boost_x, boost_z, friction, jumped, jumps, part, pressed, pull, pushes,
+    rounds, settle, stay, stay_both, stay_x, stay_z, steered
+from Rattlecraft.Game.World use Box, World
+from Rattlecraft.Proofs.Push use
+    boost, boost_x_within, boost_z_within, every_key, for_every, keys_fit, steer_x_within, steer_z_within
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Sizes use Within, add_into, add_within, sub_into, sub_within, up_to
+from Rattlecraft.Proofs.Units use at, at-add, at_cap, at_mono, known
+from reals.Rational.Rat use 𝟘, ◌≤◌
+from reals.Rational.RatLaws use ≤_trans, ℚ_algebra
+from reals.Solver.Order use abs-≤
+from std.Bool use Bool, cond, false, true
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub cond_all {ℓ κ} : {A : Type ℓ} (P : A → Type κ) (b : Bool) (x y : A) → P x → P y → P (cond b x y)
+cond_all P true x y X Y = X
+cond_all P false x y X Y = Y
+
+pub cond_by {ℓ κ} : {A : Type ℓ} (P : A → Type κ) (b : Bool) (x y : A)
+    → (T b → P x)
+    → (¬ T b → P y)
+    → P (cond b x y)
+cond_by P true x y X Y = X tt
+cond_by P false x y X Y = Y λ t. t
+
+pub looser : {m n : ℕ} (x : Float) → N.◌≤◌ m n → Within (at m) x → Within (at n) x
+looser x h (finite, size) = (finite, ≤_trans _ _ _ size (at_mono _ _ h))
+
+pub settle_within : (n : ℕ) (v : Float) → Within (at n) v → Within (at n) (settle v)
+settle_within n v h =
+    cond_all (Within (at n)) _ zero64 v (looser zero64 omega (known zero64 0 tt)) h
+
+pub plus : (m n c : ℕ) (x y : Float)
+    → N.◌≤◌ (N.◌+◌ m n) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Within (at m) x
+    → Within (at n) y
+    → Within (at c) (x ⊕ y)
+plus m n c x y h top X Y =
+    add_within binary64 x y (at c) (at_cap binary64 c top) X Y
+      (subst (λ q. q ≤ at c) (at-add m n) (at_mono _ _ h))
+
+pub minus : (m n c : ℕ) (x y : Float)
+    → N.◌≤◌ (N.◌+◌ m n) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Within (at m) x
+    → Within (at n) y
+    → Within (at c) (x ⊖ y)
+minus m n c x y h top X Y =
+    sub_within binary64 x y (at c) (at_cap binary64 c top) X Y
+      (subst (λ q. q ≤ at c) (at-add m n) (at_mono _ _ h))
+
+-- A motion whose sideways parts are within n units
+abbrev pub Sideways : ℕ → Motion → Type 0
+Sideways n m = Within (at n) m.x × Within (at n) m.z
+
+-- Whether the keys push by at most t units
+abbrev pub Pushes : ℕ → Player → Bool → Type 0
+Pushes t p sprints = T (every_key (keys_fit t (friction p sprints)))
+
+pub steered_within : (p : Player) (i : Input) (sprints : Bool) (m : Motion) (V t c : ℕ)
+    → Pushes t p sprints
+    → N.◌≤◌ t 65536
+    → N.◌≤◌ (N.◌+◌ V t) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Sideways V m
+    → Sideways c (steered sines p i sprints m) × ((steered sines p i sprints m).y ≡ m.y)
+steered_within p i sprints m V t c fits small sum top (X, Z) =
+    let strafe = pressed i.left i.right i.sneak in
+    let ahead = pressed i.forward i.back i.sneak in
+    let grip = friction p sprints in
+    let S = part strafe strafe ahead grip in
+    let A = part ahead strafe ahead grip in
+    let own : T (keys_fit t grip i.forward i.back i.left i.right i.sneak) =
+      
+      for_every (keys_fit t grip) fits i.forward i.back i.left i.right i.sneak in
+    cond_all (λ (r : Motion). Sideways c r × (r.y ≡ m.y)) (pushes strafe ahead) _ m
+      ((plus V t c _ _ sum top X (steer_x_within t small S A own i.yaw),
+          plus V t c _ _ sum top Z (steer_z_within t small S A own i.yaw)),
+        refl)
+      ((looser _ omega X, looser _ omega Z), refl)
+
+-- ---- Jumps
+
+abbrev pub Slow : ℕ → Player → Type 0
+Slow V p = Within (at V) p.vx × Within (at V) p.vz
+
+leap : Player → Input → Bool → Motion
+leap p i sprints = record {
+  x = cond sprints (settle p.vx ⊖ boost_x sines i.yaw) (settle p.vx);
+  y = C.jump_speed;
+  z = cond sprints (settle p.vz ⊕ boost_z sines i.yaw) (settle p.vz);
+}
+
+walk : Player → Motion
+walk p = record { x = settle p.vx; y = settle p.vy; z = settle p.vz; }
+
+pub not_jumped : (p : Player) (i : Input) (sprints : Bool) (V : ℕ)
+    → jumps p i ≡ false
+    → Slow V p
+    → Sideways V (jumped sines p i sprints) × ((jumped sines p i sprints).y ≡ settle p.vy)
+unfolding leap walk
+not_jumped p i sprints V stays (X, Z) =
+    subst (λ (b : Bool). let m = cond b (leap p i sprints) (walk p) in
+        Sideways V m × (m.y ≡ settle p.vy))
+      (sym stays)
+      ((settle_within V p.vx X, settle_within V p.vz Z), refl)
+
+pub has_jumped : (p : Player) (i : Input) (sprints : Bool) (V c : ℕ)
+    → jumps p i ≡ true
+    → N.◌≤◌ (N.◌+◌ V boost) c
+    → N.◌≤◌ c (2 ^ 24)
+    → Slow V p
+    → Sideways c (jumped sines p i sprints) × ((jumped sines p i sprints).y ≡ C.jump_speed)
+unfolding leap walk
+has_jumped p i sprints V c leaps sum top (X, Z) =
+    let still_x = settle_within V p.vx X in
+    let still_z = settle_within V p.vz Z in
+    subst (λ (b : Bool). let m = cond b (leap p i sprints) (walk p) in
+        Sideways c m × (m.y ≡ C.jump_speed))
+      (sym leaps)
+      ((cond_all (Within (at c)) sprints _ _
+          (minus V boost c _ _ sum top still_x (boost_x_within i.yaw))
+          (looser _ omega still_x),
+          cond_all (Within (at c)) sprints _ _
+            (plus V boost c _ _ sum top still_z (boost_z_within i.yaw))
+            (looser _ omega still_z)),
+        refl)
+
+-- ---- Sneaking
+
+pull_within : (n : ℕ) (v : Float)
+    → N.◌≤◌ 3277 n
+    → N.◌≤◌ n (2 ^ 24)
+    → Within (at n) v
+    → Within (at n) (pull v)
+pull_within n v low top h =
+    let cap = at_cap binary64 n top in
+    let step = known C.sneak_step 3277 tt in
+    let room = at_mono _ _ low in
+    let positive : 𝟘 ≤ val C.sneak_step = Signs.nonneg C.sneak_step tt tt in
+    let size = up_to (val v) (at n) h.1 in
+    let short = up_to (val C.sneak_step) (at 3277) step.1 in
+    cond_all (Within (at n)) _ zero64 _ (looser zero64 omega (known zero64 0 tt))
+      (cond_by (Within (at n)) (zero64 <? v) (v ⊖ C.sneak_step) (v ⊕ C.sneak_step)
+        (λ above.
+          let above = Signs.positive v h.0 above in
+          sub_into binary64 v C.sneak_step (at n) cap h.0 step.0
+            (abs-≤ ℚ_algebra _ _
+              (lin (size.0 & positive) (reify atom) unfold follows in tt)
+              (lin (above & short.0 & room) (reify atom) unfold follows in tt)))
+        λ under.
+          let under = Signs.nonpos v h.0 under in
+          add_into binary64 v C.sneak_step (at n) cap h.0 step.0
+            (abs-≤ ℚ_algebra _ _
+              (lin (under & short.0 & room) (reify atom) unfold follows in tt)
+              (lin (size.1 & positive) (reify atom) unfold follows in tt)))
+
+pub stay_within : (world : World) (b : Box) (x z : Float) (n : ℕ)
+    → N.◌≤◌ 3277 n
+    → N.◌≤◌ n (2 ^ 24)
+    → Within (at n) x
+    → Within (at n) z
+    → let to = stay world b x z in Within (at n) to.0 × Within (at n) to.1
+stay_within world b x z n low top X Z = both rounds _ _ (alone_x rounds x X) (alone_z rounds z Z)
+  where
+    alone_x : (k : ℕ) (x : Float) → Within (at n) x → Within (at n) (stay_x k world b x)
+    alone_x zero x X = X
+    alone_x (suc k) x X =
+        cond_all (Within (at n)) _ _ x (alone_x k (pull x) (pull_within n x low top X)) X
+
+    alone_z : (k : ℕ) (z : Float) → Within (at n) z → Within (at n) (stay_z k world b z)
+    alone_z zero z Z = Z
+    alone_z (suc k) z Z =
+        cond_all (Within (at n)) _ _ z (alone_z k (pull z) (pull_within n z low top Z)) Z
+
+    both : (k : ℕ) (x z : Float)
+        → Within (at n) x
+        → Within (at n) z
+        → let to = stay_both k world b x z in Within (at n) to.0 × Within (at n) to.1
+    both zero x z X Z = (X, Z)
+    both (suc k) x z X Z =
+        cond_all (λ (to : Float × Float). Within (at n) to.0 × Within (at n) to.1) _ _ (x, z)
+          (both k (pull x) (pull z) (pull_within n x low top X) (pull_within n z low top Z))
+          (X, Z)

@@ -293,27 +293,36 @@ kept wanted got motion = cond (differ wanted got) zero64 motion
 abbrev pub drag : Player → Float
 drag p = cond p.on_ground C.ground_drag C.air_drag
 
+-- The motion that a tick's keys lead to
+abbrev pub motion : Sines → Player → Input → (sprints : Bool) → Motion
+motion table p i sprints = steered table p i sprints (jumped table p i sprints)
+
+-- How far the player tries to get sideways: a sneaking one stays on their block.
+abbrev pub aim : World → Player → Input → Motion → Float × Float
+aim world p i m = cond (p.on_ground && i.sneak) (stay world p.box m.x m.z) (m.x, m.z)
+
+abbrev pub after : Player → Input → Sprint → Motion → (x z : Float) → Way → Player
+after p i s m x z w = record {
+  box = moved p.box w;
+  vx = kept x w.x m.x ⊗ drag p;
+  vy = (kept m.y w.y m.y ⊖ C.gravity) ⊗ C.fall_drag;
+  vz = kept z w.z m.z ⊗ drag p;
+  on_ground = differ m.y w.y && (m.y <? zero64);
+  against_wall = differ x w.x || differ z w.z;
+  sprinting = s.on;
+  push = cond s.on C.air_run_push C.air_push;
+  jump_wait = cond i.jump (cond (jumps p i) 10 (p.jump_wait - 1)) 0;
+  sneaked = i.sneak;
+  went = goes i;
+  tap_time = s.tap;
+  sprint_time = s.time;
+}
+
 abbrev pub tick : Sines → World → Player → Input → Player
 tick table world p i =
     let s = sprint_after p i in
-    let m = steered table p i s.on (jumped table p i s.on) in
-    let aim = cond (p.on_ground && i.sneak) (stay world p.box m.x m.z) (m.x, m.z) in
-    let w = way world p aim.0 m.y aim.1 in
-    record {
-      box = moved p.box w;
-      vx = kept aim.0 w.x m.x ⊗ drag p;
-      vy = (kept m.y w.y m.y ⊖ C.gravity) ⊗ C.fall_drag;
-      vz = kept aim.1 w.z m.z ⊗ drag p;
-      on_ground = differ m.y w.y && (m.y <? zero64);
-      against_wall = differ aim.0 w.x || differ aim.1 w.z;
-      sprinting = s.on;
-      push = cond s.on C.air_run_push C.air_push;
-      jump_wait = cond i.jump (cond (jumps p i) 10 (p.jump_wait - 1)) 0;
-      sneaked = i.sneak;
-      went = goes i;
-      tap_time = s.tap;
-      sprint_time = s.time;
-    }
+    let m = motion table p i s.on in
+    let to = aim world p i m in after p i s m to.0 to.1 (way world p to.0 m.y to.1)
 
 abbrev pub play : Sines → World → Player → List Input → Player
 play table world p [] = p

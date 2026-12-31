@@ -1,0 +1,49 @@
+-- What the game's comparisons with 0 and 1 say about a float's value.
+
+from RattleFloats.Ieee use Float
+from RattleFloats.Proofs.FloatOps use le_iff, lt_iff, val-zero
+from RattleFloats.Support.Numbers use T
+from RattleFloats.Value use IsFinite, val
+from Rattlecraft.Game.Java use of_ℤ, zero64, ◌<?◌, ◌≤?◌
+from RattleIntegers.Integer use pos
+from reals.Rational.Rat use 𝟘, 𝟙, ◌<◌, ◌≤◌
+from reals.Rational.RatLaws use ≤_dec
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr
+from std.Path use refl, subst, sym, ◌≡◌
+
+pub zero_is : val zero64 ≡ 𝟘
+zero_is = val-zero false (pos 0)
+
+pub one_is : val (of_ℤ (pos 1)) ≡ 𝟙
+unfolding val
+one_is = refl
+
+pub is_false : (b : Bool) → ¬ T b → b ≡ false
+is_false true h = absurd (h tt)
+is_false false h = refl
+
+pub is_true : (b : Bool) → T b → b ≡ true
+is_true true h = refl
+is_true false h = absurd h
+
+mod _ (x : Float) (finite : IsFinite x) where
+  pub positive : T (zero64 <? x) → 𝟘 < val x
+  positive h = subst (λ z. z < val x) zero_is ((lt_iff zero64 x tt finite).0 h)
+
+  pub nonneg : T (zero64 ≤? x) → 𝟘 ≤ val x
+  nonneg h = subst (λ z. z ≤ val x) zero_is ((le_iff zero64 x tt finite).0 h)
+
+  pub negative : T (x <? zero64) → val x < 𝟘
+  negative h = subst (λ z. val x < z) zero_is ((lt_iff x zero64 finite tt).0 h)
+
+  pub nonpos : ¬ T (zero64 <? x) → val x ≤ 𝟘
+  nonpos h = elim (≤_dec (val x) 𝟘) [
+    | inl low ↦ low
+    | inr above ↦
+      absurd (h ((lt_iff zero64 x tt finite).1 (subst (λ z. z < val x) (sym zero_is) above)))
+  ]
+
+  -- What is above 0 is no longer at most 0, for the game too.
+  pub not_low : 𝟘 < val x → (x ≤? zero64) ≡ false
+  not_low h = is_false _ λ low. h (subst (λ z. val x ≤ z) zero_is ((le_iff x zero64 finite tt).0 low))
