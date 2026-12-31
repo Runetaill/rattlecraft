@@ -64,6 +64,16 @@ Phase n p =
 
 -- ---- The motion that the keys lead to
 
+pub no_jump : (p : Player) (i : Input) → p.on_ground ≡ false → jumps p i ≡ false
+no_jump p i airborne = go i.jump p.on_ground _ airborne
+  where
+    go : (a b c : Bool) → b ≡ false → (a && (b && c)) ≡ false
+    go a b c e = subst (λ (b : Bool). (a && (b && c)) ≡ false) (sym e) (flat a)
+      where
+        flat : (a : Bool) → (a && false) ≡ false
+        flat true = refl
+        flat false = refl
+
 mod _ (p : Player) (i : Input) (sprints : Bool) (V : ℕ) (slow : Slow V p) where
   air_pushes : Pushing p → p.on_ground ≡ false → Pushes air_push p sprints
   air_pushes pushing airborne =
@@ -83,23 +93,13 @@ mod _ (p : Player) (i : Input) (sprints : Bool) (V : ℕ) (slow : Slow V p) wher
         (λ (g : Bool). fits (cond g (cond sprints C.run_speed C.walk_speed ×ᶠ C.ground_grip) p.push))
         (sym grounded) (cond_all (λ v. fits (v ×ᶠ C.ground_grip)) sprints _ _ running on_foot)
 
-  no_jump : p.on_ground ≡ false → jumps p i ≡ false
-  no_jump airborne = go i.jump p.on_ground _ airborne
-    where
-      go : (a b c : Bool) → b ≡ false → (a && (b && c)) ≡ false
-      go a b c e = subst (λ (b : Bool). (a && (b && c)) ≡ false) (sym e) (flat a)
-        where
-          flat : (a : Bool) → (a && false) ≡ false
-          flat true = refl
-          flat false = refl
-
   pub air_motion : Pushing p
       → p.on_ground ≡ false
       → N.◌≤◌ V 40000
       → let m = motion sines p i sprints in
       Sideways (N.◌+◌ V air_push) m × (m.y ≡ settle p.vy)
   air_motion pushing airborne low =
-      let (still, falls) = not_jumped p i sprints V (no_jump airborne) slow in
+      let (still, falls) = not_jumped p i sprints V (no_jump p i airborne) slow in
       let (steered, same) = steered_within p i sprints _ V air_push (N.◌+◌ V air_push)
         (air_pushes pushing airborne) omega omega omega still in
       (steered, same ∙ falls)
