@@ -56,7 +56,7 @@ mod _ (n P : ℕ) (few : N.◌≤◌ n ticks) (near : N.◌≤◌ P 286200) (b :
 
 -- ---- What one move leads to
 
-four : (x : Float) → Within (at 262144) x → Within (nat 4) x
+pub four : (x : Float) → Within (at 262144) x → Within (nat 4) x
 four x (finite, h) = (finite, lin h (reify atom) unfold follows in tt)
 
 no_drop : (y : Float) → IsFinite y → (differ y y && (y <? zero64)) ≡ false

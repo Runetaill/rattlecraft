@@ -1,0 +1,195 @@
+-- Every tick over a layer with a gap of 5 blocks takes a phase of a jump to a phase again.
+
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ, ◌^◌
+from RattleFloats.Support.Numbers use T, leb
+from RattleSep.Proofs.Ieee.Numbers use leb→le
+from RattleFloats.Ieee use Float, neg
+from RattleFloats.Value use IsFinite, val
+use Rattlecraft.Game.Constants as C
+from Rattlecraft.Game.Java use differ, zero64, ◌<?◌, ◌⊕◌, ◌⊖◌
+from Rattlecraft.Game.SineTable use sines
+from Rattlecraft.Game.Tick use
+    Input, Motion, Player, Way, after, aim, drag, jumps, motion, settle, sprint_after, tick, way
+from Rattlecraft.Game.World use Box, Span, World, meets, shift, slide_Y, stop
+from Rattlecraft.Proofs.Blocks use Gap, ground
+from Rattlecraft.Proofs.Body use ticks
+from Rattlecraft.Proofs.Course use
+    air_units, arc, course, flies, flight, ground_units, height_after, in_flight, last_fall, last_height, last_lands,
+    leap_speed, on_course, one, rest, slowed, stand_at
+from Rattlecraft.Proofs.Falling use fallen_after, fallen_tick
+from Rattlecraft.Proofs.Motion use Sideways
+use Rattlecraft.Proofs.Signs
+from Rattlecraft.Proofs.Phase use
+    Common, Fallen, Flying, Phase, Standing, aim_within, air_motion, further, leap_motion, walk_motion
+from Rattlecraft.Proofs.Push use air_push, boost, ground_push
+from Rattlecraft.Proofs.Sizes use Within, up_to
+use Rattlecraft.Proofs.Steps
+from Rattlecraft.Proofs.Steps use Touch
+from Rattlecraft.Proofs.Table use both_left, both_right
+from Rattlecraft.Proofs.Units use at, at_mono, known
+from Rattlecraft.Proofs.Ways use close, plain_way, step_way, way_to
+from reals.Rational.Rat use nat, 𝟘, ◌≤◌
+from reals.Rational.RatLaws use ≤_trans
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- The last tick of a jump, and a tick on the layer, by computation
+
+last_touch : Touch last_height last_fall (one ⊖ last_height)
+unfolding arc
+last_touch hi = (refl, refl, refl)
+
+nothing : Within (nat 4) zero64
+nothing = Steps.four zero64 (known zero64 262144 tt)
+
+last_size : Within (nat 4) last_fall
+unfolding arc
+last_size = Steps.four last_fall (known last_fall 262144 tt)
+
+last_rise : Within (nat 4) (one ⊖ last_height)
+unfolding arc
+last_rise = Steps.four _ (known (one ⊖ last_height) 262144 tt)
+
+last_down : val last_fall ≤ 𝟘
+unfolding arc
+last_down = Signs.nonpos last_fall tt λ t. t
+
+low_enough : (x : Float) → Within (at 65000) x → val x ≤ at 65000
+low_enough x h = (up_to (val x) (at 65000) h.1).0
+
+last_low : val ((last_height ⊕ zero64) ⊕ last_fall) ≤ at 65000
+unfolding arc
+last_low = low_enough _ (known _ 65000 tt)
+
+abbrev lean : Float
+lean = settle rest
+
+stand_touch : Touch one lean zero64
+stand_touch hi = (refl, refl, refl)
+
+mod _ (world : World) (gapped : Gap 5 world) (n : ℕ) (soon : N.◌<◌ n ticks) (p : Player) (i : Input) where
+  abbrev sprints : Bool
+  sprints = (sprint_after p i).on
+
+  abbrev m : Motion
+  m = motion sines p i sprints
+
+  abbrev to : Float × Float
+  to = aim world p i m
+
+  abbrev next : Player
+  next = tick sines world p i
+
+  -- ---- In the air
+
+  mod _ (landed : Bool) (k : ℕ) (few : N.◌<◌ k 11) (phase : Flying n landed k p) where
+    abbrev place : ℕ
+    place = (course landed k).0
+
+    abbrev speed : ℕ
+    speed = (course landed k).1
+
+    bounds : N.◌≤◌ place 286200 × N.◌≤◌ speed 30000 × N.◌≤◌ 3277 speed
+    bounds =
+        let h = on_course landed k few in
+        let g = both_right (leb place 286200) _ h in
+        (leb→le _ _ (both_left _ (leb speed 30000 && leb 3277 speed) h),
+          leb→le _ _ (both_left _ (leb 3277 speed) g),
+          leb→le _ _ (both_right (leb speed 30000) _ g))
+
+    abbrev M : ℕ
+    M = N.◌+◌ speed air_push
+
+    small : N.◌≤◌ M 65536
+    small = let b = bounds.1 in omega only b
+
+    least : N.◌≤◌ 3277 M
+    least = let b = bounds.2 in omega only b
+
+    room : N.◌≤◌ (N.◌+◌ place M) (2 ^ 24)
+    room =
+        let a = bounds.0 in
+        let b = small in
+        omega
+
+    moves : Sideways M m × (m.y ≡ settle (arc k).1)
+    moves =
+        let (steers, falls) = air_motion p i sprints speed phase.3.1 phase.3.0 phase.0 (let b = bounds.1 in omega only b) in
+        (steers, falls ∙ ap settle phase.2)
+
+    aims : Within (at M) to.0 × Within (at M) to.1
+    aims = aim_within world p i m M least (let b = small in omega only b) moves.0
+
+    dragged : Within (at air_units) (drag p)
+    dragged = subst (λ (g : Bool). Within (at air_units) (cond g C.ground_drag C.air_drag)) (sym phase.0)
+        (known C.air_drag air_units tt)
+
+    far : val (p.box.X.lo ⊕ to.0) ≤ at (N.◌+◌ place M)
+    far = further n place M p.box.X to.0 soon room small aims.0 phase.3.2
+
+    fly_on : N.◌<◌ k 10 → Flying (N.◌+◌ n 1) landed (suc k) next
+    unfolding arc course
+    fly_on less =
+        Steps.glide world gapped n soon p i (sprint_after p i) m to.0 to.1 place speed M air_units
+          bounds.0 small phase.3 moves.0 aims.0 aims.1 dragged (arc k).0 (settle (arc k).1) phase.1 moves.1
+          (course landed (suc k)).0 (course landed (suc k)).1 (in_flight k less) omega
+          (let b = leb→le _ _ (both_left _ (leb 3277 (course landed (suc k)).1)
+              (both_right (leb (course landed (suc k)).0 286200) _ (on_course landed (suc k) (omega only less)))) in
+            omega only b)
+          far
+
+    -- What a fall past the layer leaves
+    fall_past : (d : Float)
+        → m.y ≡ d
+        → Within (nat 4) d
+        → val d ≤ 𝟘
+        → val ((p.box.Y.lo ⊕ zero64) ⊕ d) ≤ at 65000
+        → slide_Y (close 5 world gapped p to.0 m.y to.1) p.box m.y ≡ m.y
+        → Fallen (N.◌+◌ n 1) next
+    fall_past d is size down low past =
+        let slow : Within (nat 4) m.y = subst (Within (nat 4)) (sym is) size in
+        let (up_is, same) = plain_way 5 world gapped p to.0 m.y to.1 phase.0 past slow.0 in
+        fallen_after n soon p i (sprint_after p i) m to.0 to.1 phase.3.3 slow
+          (subst (λ v. val v ≤ 𝟘) (sym is) down)
+          (way world p to.0 m.y to.1) up_is same
+          (subst (λ v. val ((p.box.Y.lo ⊕ zero64) ⊕ v) ≤ at 65000) (sym is) low)
+
+  end_speed : (landed : Bool) → N.◌≤◌ (N.◌+◌ (course landed 10).1 air_push) (stand_at true).0
+      × N.◌≤◌ (slowed (N.◌+◌ (course landed 10).1 air_push) air_units) (stand_at true).1
+  unfolding course
+  end_speed true = (leb→le _ _ tt, leb→le _ _ tt)
+  end_speed false = (leb→le _ _ tt, leb→le _ _ tt)
+
+  come_down : (landed : Bool) → Flying n landed 10 p → Fallen (N.◌+◌ n 1) next ⊎ Standing (N.◌+◌ n 1) true next
+  unfolding arc
+  come_down landed phase =
+      let few : N.◌<◌ 10 11 = omega in
+      let side = moves landed 10 few phase in
+      let aimed = aims landed 10 few phase in
+      let grip = dragged landed 10 few phase in
+      let e = one ⊖ last_height in
+      let ends = end_speed landed in
+      let far_enough = (bounds landed 10 few phase).0 in
+      let s = sprint_after p i in
+      elim (Steps.settles world gapped n soon p i s m to.0 to.1 (place landed 10 few phase)
+        (speed landed 10 few phase) (M landed 10 few phase) air_units far_enough (small landed 10 few phase)
+        phase.3 side.0 aimed.0 aimed.1 grip last_height last_fall phase.1 side.1 e last_touch) [
+        | inl past ↦
+          inl (fall_past landed 10 few phase last_fall side.1 last_size last_down
+            (subst (λ v. val ((v ⊕ zero64) ⊕ last_fall) ≤ at 65000) (sym phase.1) last_low)
+            past)
+        | inr (goes, under) ↦
+          inr (subst (λ w. Standing (N.◌+◌ n 1) true (after p i s m to.0 to.1 w)) (sym goes)
+            (Steps.grounded world gapped n soon p i s m to.0 to.1 (place landed 10 few phase)
+              (speed landed 10 few phase) (M landed 10 few phase) air_units far_enough
+              (small landed 10 few phase) phase.3 side.0 aimed.0 aimed.1 grip last_height last_fall phase.1
+              side.1 true zero64 e last_lands refl nothing last_rise ends.1
+              (≤_trans _ _ _
+                (Steps.from_edge world gapped n soon p i s m to.0 to.1 (place landed 10 few phase)
+                  (speed landed 10 few phase) (M landed 10 few phase) air_units far_enough
+                  (small landed 10 few phase) phase.3 side.0 aimed.0 aimed.1 grip last_height last_fall phase.1
+                  side.1 under)
+                (at_mono _ _ ends.0))))
+      ]
